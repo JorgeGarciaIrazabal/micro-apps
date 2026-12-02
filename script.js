@@ -391,12 +391,12 @@ function initModalsAndCarousels() {
       title: "Cosmo's Math Odyssey — Maths & Arcade Adventures",
       icon: '👽',
       tech: ['React 19', 'Canvas Arcade', 'WebAudio Kit', 'localStorage Progress', 'Bilingual UI (EN/ES)', 'Vite'],
-      overview: 'A streamlined, kid-first maths adventure across six distinct worlds. Complete six tactile math challenges per world with visual Ten-Frame, Frog Number-Line, and Equal-Groups helpers, then pick a snappy 45-second goal-based arcade reward game. Rescue interactive space pets, dress up Cosmo (outfits appear inside the arcade games too!), and replay any unlocked game anytime from the Arcade Hub.',
+      overview: 'An 8-world, 24-mission mental-math adventure built around Singapore Math (CPA) and Método ABN strategies. Every world teaches a real teacher-loved trick through 3 progressive steps — Play the Trick (interactive toy), 2-Step Trick (guided breakdown), and Space Master (mental solve with an inline Trick Wand) — paired with 6 snappy goal-based arcade reward games.',
       features: [
-        '<b>Six distinct worlds:</b> smooth age-7 progression from sums to 10, bridging 10, take-aways to 20, real doubles & equal groups, tens & ones to 100, and grand galaxy mix.',
-        '<b>6 showcase goal-based arcade games:</b> Meteor Slingshot (topple 3 physics towers), Crystal Smash (pixel-art brick waves), Cloud Hopper (climb 1,000m to space), Moon Dash (mushroom stomps & rocket finish), Star Defender (Mothership boss rush), and Stardust Snake (eat 15 berries to open the Warp Portal).',
-        '<b>Made for small hands:</b> drag-anywhere slingshot aiming, thumb-offset spaceship steering, zero cluttered arrow bars on touch games, and EN/ES tap-to-hear read-aloud.',
-        '<b>Cosmo’s Ship & Arcade Hub:</b> one unified place to tap and cheer with rescued pets, buy Cosmo outfits with stardust, and launch unlocked mini-games anytime.'
+        '<b>8 Mental-Math Trick Worlds × 3 CPA Steps (24 missions):</b> Bridge to 10 (Crystal Slicer), Drop to 10 (Two-Pop Bubble Dive), Mirror Doubles, Peel Ones & Tens (Cargo Bay), Crack-a-Ten regrouping, Magic 9 & Friendly Tens (Compensation Magnet), Power Arrays & Splits, and Fair Share Division + Grand Mix.',
+        '<b>Animated Trick Demos & Trick Wand:</b> each world opens with a quick visual trick demo (with EN/ES read-aloud), and Space Master mode lets kids unfold any equation back into its hands-on toy anytime.',
+        '<b>6 showcase goal-based arcade games:</b> Meteor Slingshot, Crystal Smash, Cloud Hopper, Moon Dash, Star Defender, and Stardust Snake — featuring Cosmo wearing your unlocked outfits.',
+        '<b>Cosmo’s Ship & Arcade Hub:</b> rescue 8 interactive space pets, unlock Cosmo outfits with stardust, and replay any unlocked mini-game anytime.'
       ]
     },
     'house-designer': {

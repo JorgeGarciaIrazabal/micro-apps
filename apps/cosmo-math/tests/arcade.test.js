@@ -21,9 +21,9 @@ test('6 showcase arcade games unlock progressively with Meteor Slingshot open on
   assert.equal(isGameUnlocked(gameById('sling'), {}), true)
   assert.equal(isGameUnlocked(gameById('breakout'), {}), false)
   assert.equal(unlockedGames({}).length, 1)
-  assert.equal(unlockedGames({ sprout: 3, crystal: 2 }).length, 3)
+  assert.equal(unlockedGames({ 'crystal:1': 3, 'reef:1': 2 }).length, 3)
 
-  const choices = rewardChoices({ id: 'sprout', unlocksGame: 'breakout' }, { sprout: 3 })
+  const choices = rewardChoices({ id: 'crystal', unlocksGame: 'breakout' }, { 'crystal:1': 3 })
   assert.equal(choices.length, 2)
   assert.equal(choices[0].id, 'breakout')
 })

@@ -12,13 +12,14 @@ export default function ClubhouseScreen({
   onToggleSound,
   onReset,
 }) {
-  const [tab, setTab] = useState('outfits') // outfits | pets
+  const [tab, setTab] = useState('outfits')
   const [confirmReset, setConfirmReset] = useState(false)
   const [activePet, setActivePet] = useState(null)
   const [petSay, setPetSay] = useState('')
 
   const equipped = LOOKS.find((l) => l.id === save.equipped) || null
-  const rescuedPlanets = PLANETS.filter((p) => (save.best[p.id] || 0) > 0)
+  const isRescued = (p) => (save.stepBest?.[`${p.id}:3`] || 0) > 0 || (save.best?.[p.id] || 0) > 0
+  const rescuedPlanets = PLANETS.filter(isRescued)
 
   const pokePet = (planet) => {
     sound.pet()
@@ -77,9 +78,7 @@ export default function ClubhouseScreen({
               )}
             </div>
           </div>
-          <p className="ship-caption">
-            {rescuedPlanets.length ? t.petTapHint : t.clubhouseHint}
-          </p>
+          <p className="ship-caption">{rescuedPlanets.length ? t.petTapHint : t.clubhouseHint}</p>
         </section>
 
         <div className="seg-tabs" role="tablist">
@@ -146,7 +145,7 @@ export default function ClubhouseScreen({
         ) : (
           <div className="crew-grid">
             {PLANETS.map((planet) => {
-              const rescued = (save.best[planet.id] || 0) > 0
+              const rescued = isRescued(planet)
               return (
                 <button
                   key={planet.id}

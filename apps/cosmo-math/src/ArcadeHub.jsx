@@ -32,7 +32,7 @@ export default function ArcadeHubScreen({ save, t, onBack, onLaunchGame, onToggl
         <p className="hub-sub">{t.arcadeSub}</p>
         <div className="hub-grid">
           {ARCADE_GAMES.map((game) => {
-            const open = isGameUnlocked(game, save.best)
+            const open = isGameUnlocked(game, save.stepBest, save.best)
             const stars = save.arcadeStars?.[game.id] || 0
             const best = save.arcadeBest?.[game.id] || 0
             const unlockWorld = PLANETS.find((p) => p.id === game.unlockPlanet)

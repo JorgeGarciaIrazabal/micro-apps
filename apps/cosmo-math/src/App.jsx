@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FIRST_BONUS, LOOKS, MEDAL_BONUS, PLANETS, RUN_SIZE, STRINGS } from './data.js'
+import { FIRST_BONUS, LOOKS, MEDAL_BONUS, PLANETS, RUN_SIZE, STEPS, STRINGS } from './data.js'
 import { makeRun } from './game.js'
 import { gameById, rewardChoices } from './arcade/catalog.js'
 import { Confetti, Cosmo, StarField } from './Cosmo.jsx'
-import ChallengeView from './Challenges.jsx'
+import TrickView, { TrickDemoCard } from './TrickToys.jsx'
 import BreakScreen from './BreakScreen.jsx'
 import ClubhouseScreen from './Clubhouse.jsx'
 import ArcadeHubScreen from './ArcadeHub.jsx'
@@ -13,6 +13,8 @@ const SAVE_KEY = 'cosmo-math-v2'
 const DEFAULT_SAVE = {
   dust: 0,
   best: {},
+  stepBest: {}, // "planetId:stepNum" -> 1..3 stars
+  seenDemo: {}, // "planetId" -> true
   owned: [],
   equipped: 'none',
   muted: false,
@@ -31,6 +33,8 @@ function loadSave() {
       ...parsed,
       lang: parsed.lang === 'es' ? 'es' : 'en',
       best: parsed.best && typeof parsed.best === 'object' ? parsed.best : {},
+      stepBest: parsed.stepBest && typeof parsed.stepBest === 'object' ? parsed.stepBest : {},
+      seenDemo: parsed.seenDemo && typeof parsed.seenDemo === 'object' ? parsed.seenDemo : {},
       owned: Array.isArray(parsed.owned) ? parsed.owned : [],
       arcadeBest: parsed.arcadeBest && typeof parsed.arcadeBest === 'object' ? parsed.arcadeBest : {},
       arcadeStars: parsed.arcadeStars && typeof parsed.arcadeStars === 'object' ? parsed.arcadeStars : {},
@@ -42,6 +46,39 @@ function loadSave() {
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 const starsFor = (n) => [1, 2, 3].map((i) => i <= n)
+
+export function worldMastered(planetId, save) {
+  return (save.stepBest?.[`${planetId}:3`] || 0) > 0 || (save.best?.[planetId] || 0) > 0
+}
+
+export function stepStars(planetId, stepNum, save) {
+  return save.stepBest?.[`${planetId}:${stepNum}`] || 0
+}
+
+export function isWorldUnlocked(index, save) {
+  if (index === 0) return true
+  return worldMastered(PLANETS[index - 1].id, save)
+}
+
+export function isStepUnlocked(planetIndex, stepNum, save) {
+  if (!isWorldUnlocked(planetIndex, save)) return false
+  const planet = PLANETS[planetIndex]
+  if (stepNum === 1 || worldMastered(planet.id, save)) return true
+  return stepStars(planet.id, stepNum - 1, save) > 0
+}
+
+export function findNextMission(save) {
+  for (let i = 0; i < PLANETS.length; i += 1) {
+    const p = PLANETS[i]
+    if (!isWorldUnlocked(i, save)) break
+    for (const s of STEPS) {
+      if (isStepUnlocked(i, s.num, save) && stepStars(p.id, s.num, save) === 0) {
+        return { planet: p, step: s }
+      }
+    }
+  }
+  return null
+}
 
 function DustChip({ amount, label }) {
   return (
@@ -65,20 +102,17 @@ function Medals({ count, size = 'normal' }) {
 }
 
 // ---------------------------------------------------------------------------
-// Galaxy Map (Simplified 6-world hub with 1-tap Continue + Cosmo + Arcade)
+// Galaxy Map — 8 Trick Worlds × 3 CPA Steps (24 missions)
 // ---------------------------------------------------------------------------
 function MapScreen({ save, t, onPlay, onClubhouse, onArcade, onToggleSound, onToggleLang }) {
   const look = LOOKS.find((l) => l.id === save.equipped) || null
-  const completed = (id) => (save.best[id] || 0) > 0
-  const unlocked = (index) => index === 0 || completed(PLANETS[index - 1].id)
-  const nextPlanet = PLANETS.find((p, i) => unlocked(i) && !completed(p.id))
-  const allDone = PLANETS.every((p) => completed(p.id))
+  const nextMission = findNextMission(save)
 
   return (
     <div className="screen screen--map">
       <header className="map-header">
         <div className="brand">
-          <Cosmo look={look} size="clamp(54px, 8.5vh, 76px)" />
+          <Cosmo look={look} size="clamp(54px, 8.5vh, 74px)" />
           <div className="brand-text">
             <h1 className="title">{t.title}</h1>
             <p className="subtitle">{t.subtitle}</p>
@@ -112,18 +146,22 @@ function MapScreen({ save, t, onPlay, onClubhouse, onArcade, onToggleSound, onTo
       </header>
 
       <main className="map-body">
-        {nextPlanet ? (
+        {nextMission ? (
           <button
             type="button"
             className="hero-continue"
-            style={{ '--accent': nextPlanet.accent, '--accent2': nextPlanet.accent2 }}
-            onClick={() => onPlay(nextPlanet.id)}
+            style={{ '--accent': nextMission.planet.accent, '--accent2': nextMission.planet.accent2 }}
+            onClick={() => onPlay(nextMission.planet.id, nextMission.step.num)}
           >
-            <span className="planet-orb">{nextPlanet.emoji}</span>
+            <span className="planet-orb">{nextMission.planet.emoji}</span>
             <span className="hero-continue-copy">
-              <small>{t.continueWorld}</small>
-              <strong>{nextPlanet.name[save.lang]}</strong>
-              <span>{nextPlanet.blurb[save.lang]}</span>
+              <small>
+                {t.continueWorld} · {nextMission.step.icon} {nextMission.step.name[save.lang]}
+              </small>
+              <strong>
+                {nextMission.planet.name[save.lang]} — {nextMission.planet.trickName[save.lang]}
+              </strong>
+              <span>{nextMission.planet.blurb[save.lang]}</span>
             </span>
             <span className="planet-go is-live">▶</span>
           </button>
@@ -138,45 +176,75 @@ function MapScreen({ save, t, onPlay, onClubhouse, onArcade, onToggleSound, onTo
 
         <ol className="path">
           {PLANETS.map((planet, i) => {
-            const open = unlocked(i)
-            const medals = save.best[planet.id] || 0
-            const isNext = nextPlanet?.id === planet.id
+            const open = isWorldUnlocked(i, save)
+            const mastered = worldMastered(planet.id, save)
+            const isNextWorld = nextMission?.planet.id === planet.id
             const prev = PLANETS[i - 1]
-            const rescued = medals > 0
             return (
               <li className="path-item" key={planet.id}>
-                <button
-                  type="button"
-                  className={`planet-card ${open ? '' : 'is-locked'} ${isNext ? 'is-next' : ''}`}
+                <article
+                  className={`world-card ${open ? '' : 'is-locked'} ${isNextWorld ? 'is-next' : ''}`}
                   style={{ '--accent': planet.accent, '--accent2': planet.accent2 }}
-                  onClick={() => {
-                    if (!open) {
-                      sound.wrong()
-                      return
-                    }
-                    onPlay(planet.id)
-                  }}
-                  aria-disabled={!open}
                 >
-                  <span className="planet-orb" aria-hidden="true">
-                    {planet.emoji}
-                  </span>
-                  <span className="planet-info">
-                    <span className="planet-name">
-                      {planet.name[save.lang]}
-                      <span className="planet-pet-badge" title={planet.pet.name[save.lang]}>
-                        {rescued ? planet.pet.emoji : '🥚'}
+                  <div className="world-card-top">
+                    <span className="planet-orb" aria-hidden="true">
+                      {planet.emoji}
+                    </span>
+                    <div className="planet-info">
+                      <span className="planet-name">
+                        {planet.name[save.lang]}
+                        <span className="planet-pet-badge" title={planet.pet.name[save.lang]}>
+                          {mastered ? planet.pet.emoji : '🥚'}
+                        </span>
                       </span>
-                    </span>
-                    <span className="planet-blurb">
-                      {open
-                        ? planet.blurb[save.lang]
-                        : t.finishToUnlock.replace('{planet}', prev.name[save.lang])}
-                    </span>
-                    {open ? <Medals count={medals} /> : <span className="lock-row">🔒 {t.locked}</span>}
-                  </span>
-                  <span className={`planet-go ${isNext ? 'is-live' : ''}`}>{open ? '▶' : '🔒'}</span>
-                </button>
+                      <span className="trick-pill">
+                        {planet.trickIcon} {planet.trickName[save.lang]}
+                      </span>
+                      <span className="planet-blurb">
+                        {open
+                          ? planet.blurb[save.lang]
+                          : t.finishPrev.replace('{planet}', prev.name[save.lang])}
+                      </span>
+                    </div>
+                  </div>
+
+                  {open ? (
+                    <div className="step-row">
+                      {STEPS.map((s) => {
+                        const stepOpen = isStepUnlocked(i, s.num, save)
+                        const stars = stepStars(planet.id, s.num, save)
+                        const isLive = isNextWorld && nextMission?.step.num === s.num
+                        return (
+                          <button
+                            key={s.num}
+                            type="button"
+                            className={`step-pill ${stepOpen ? '' : 'is-locked'} ${stars > 0 ? 'is-done' : ''} ${
+                              isLive ? 'is-live' : ''
+                            }`}
+                            onClick={() => {
+                              if (!stepOpen) {
+                                sound.wrong()
+                                return
+                              }
+                              onPlay(planet.id, s.num)
+                            }}
+                          >
+                            <span className="step-pill-label">
+                              {stepOpen ? s.icon : '🔒'} {s.short[save.lang]}
+                            </span>
+                            <span className="step-pill-stars">
+                              {[1, 2, 3].map((n) => (
+                                <i key={n} className={n <= stars ? 'is-on' : ''}>
+                                  ★
+                                </i>
+                              ))}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                </article>
               </li>
             )
           })}
@@ -187,14 +255,16 @@ function MapScreen({ save, t, onPlay, onClubhouse, onArcade, onToggleSound, onTo
 }
 
 // ---------------------------------------------------------------------------
-// Math Lesson Screen (6 snappy challenges -> arcade reward at the finish!)
+// Play Screen — Animated Trick Intro + 6 Strategy-First Challenges
 // ---------------------------------------------------------------------------
-function PlayScreen({ planet, save, t, forcedType, onFinish, onExit, onToggleSound }) {
-  const [run] = useState(() => makeRun(planet, forcedType))
+function PlayScreen({ planet, stepNum, save, t, onSeenDemo, onFinish, onExit, onToggleSound }) {
+  const stepMeta = STEPS.find((s) => s.num === stepNum) || STEPS[0]
+  const [run] = useState(() => makeRun(planet, stepNum))
+  const [showDemo, setShowDemo] = useState(() => stepNum === 1 && !save.seenDemo?.[planet.id])
   const [index, setIndex] = useState(0)
   const [solved, setSolved] = useState(false)
   const [missed, setMissed] = useState(false)
-  const [helperOpen, setHelperOpen] = useState(false)
+  const [wandOpen, setWandOpen] = useState(false)
   const [mood, setMood] = useState('idle')
   const [speech, setSpeech] = useState(t.letsGo)
   const [combo, setCombo] = useState(0)
@@ -250,12 +320,12 @@ function PlayScreen({ planet, save, t, forcedType, onFinish, onExit, onToggleSou
       setCombo(nextCombo)
       if (comboBonus) {
         setComboFlash(true)
-        later(() => setComboFlash(false), 1000)
+        later(() => setComboFlash(false), 950)
         setFloaters([{ id: Date.now(), text: `+${gained} ✨ ${t.combo}`, tone: 'combo' }])
       } else {
         setFloaters([{ id: Date.now(), text: `+${gained} ✨`, tone: 'ok' }])
       }
-      later(() => setFloaters([]), 950)
+      later(() => setFloaters([]), 900)
       sound.correct(comboBonus)
 
       later(() => {
@@ -272,40 +342,47 @@ function PlayScreen({ planet, save, t, forcedType, onFinish, onExit, onToggleSou
         setIndex(index + 1)
         setSolved(false)
         setMissed(false)
-        setHelperOpen(false)
+        setWandOpen(false)
         setMood('idle')
         setSpeech(t.letsGo)
-      }, 1050)
+      }, 1000)
       return
     }
 
     missedRef.current = true
     setMissed(true)
-    setHelperOpen(true)
+    if (stepNum === 3) setWandOpen(true)
     setMood('oops')
     setSpeech(pick(t.wrongSpeech))
     sound.wrong()
-    later(resetMood, 1200)
+    later(resetMood, 1150)
   }
 
   return (
     <div className="screen screen--play">
       <header className="top-bar">
         <div className="bar-left">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => onExit(dustRef.current)}
-            aria-label={t.map}
-          >
+          <button type="button" className="icon-btn" onClick={() => onExit(dustRef.current)} aria-label={t.map}>
             🏠
           </button>
           <span className="play-planet" style={{ '--accent': planet.accent }}>
             <span>{planet.emoji}</span>
-            <strong>{planet.name[save.lang]}</strong>
+            <strong>
+              {planet.trickName[save.lang]} · {stepMeta.icon} {stepNum}/3
+            </strong>
           </span>
         </div>
         <div className="bar-right">
+          <button
+            type="button"
+            className="nav-pill"
+            onClick={() => {
+              sound.tap()
+              setShowDemo((v) => !v)
+            }}
+          >
+            💡 <span>{t.showTrick}</span>
+          </button>
           <DustChip amount={save.dust + dustRef.current} label={t.dust} />
           <button
             type="button"
@@ -338,29 +415,40 @@ function PlayScreen({ planet, save, t, forcedType, onFinish, onExit, onToggleSou
       <div className="play-body">
         <div className="cosmo-stage">
           <div className={`speech ${mood === 'happy' ? 'speech--happy' : ''}`}>{speech}</div>
-          <Cosmo mood={mood} look={look} size="clamp(110px, 22vh, 190px)" />
+          <Cosmo mood={mood} look={look} size="clamp(105px, 20vh, 180px)" />
         </div>
 
         <section
           className="challenge-card"
           style={{ '--accent': planet.accent, '--accent2': planet.accent2 }}
         >
-          <ChallengeView
-            key={`${challenge.id}-${index}`}
-            challenge={challenge}
-            t={t}
-            lang={save.lang}
-            solved={solved}
-            helperOpen={helperOpen}
-            onHelperToggle={() => {
-              sound.tap()
-              setHelperOpen((v) => !v)
-            }}
-            onAttempt={handleAttempt}
-          />
-          {missed && !solved && challenge.type !== 'build' ? (
-            <p className="encourage">{pick(t.almost)}</p>
-          ) : null}
+          {showDemo ? (
+            <TrickDemoCard
+              planet={planet}
+              lang={save.lang}
+              t={t}
+              onStart={() => {
+                onSeenDemo(planet.id)
+                setShowDemo(false)
+              }}
+            />
+          ) : (
+            <>
+              <TrickView
+                key={`${challenge.id}-${index}`}
+                challenge={challenge}
+                t={t}
+                solved={solved}
+                wandOpen={wandOpen}
+                onToggleWand={() => {
+                  sound.tap()
+                  setWandOpen((v) => !v)
+                }}
+                onAttempt={handleAttempt}
+              />
+              {missed && !solved ? <p className="encourage">{pick(t.almost)}</p> : null}
+            </>
+          )}
         </section>
       </div>
 
@@ -376,7 +464,7 @@ function PlayScreen({ planet, save, t, forcedType, onFinish, onExit, onToggleSou
 }
 
 // ---------------------------------------------------------------------------
-// Streamlined Results + Optional Reward Game Picker
+// Streamlined Results + Reward Arcade Choice + Next Step CTA
 // ---------------------------------------------------------------------------
 function ResultsScreen({
   planet,
@@ -384,24 +472,26 @@ function ResultsScreen({
   save,
   t,
   onPlayReward,
-  onNextWorld,
+  onNextMission,
   onAgain,
   onMap,
 }) {
   const look = LOOKS.find((l) => l.id === save.equipped) || null
-  const choices = useMemo(() => rewardChoices(planet, save.best), [planet, save.best])
+  const choices = useMemo(() => rewardChoices(planet, save.stepBest, save.best), [planet, save.stepBest, save.best])
   const unlockedGame = result.unlockedGame ? gameById(result.unlockedGame) : null
+  const stepMeta = STEPS.find((s) => s.num === result.stepNum) || STEPS[0]
 
   return (
     <div className="screen screen--results">
       <Confetti />
       <div className="results-card">
         <div className="results-hero">
-          <Cosmo mood="happy" look={look} size="clamp(100px, 17vh, 150px)" />
+          <Cosmo mood="happy" look={look} size="clamp(100px, 16vh, 145px)" />
           <div>
             <h1 className="results-title">{t.resultsTitle}</h1>
             <p className="results-planet">
-              {planet.emoji} {planet.name[save.lang]} · {result.firstTry}/{result.total} {t.firstTry}
+              {planet.emoji} {planet.name[save.lang]} · {stepMeta.icon} {stepMeta.name[save.lang]} ({result.firstTry}/
+              {result.total} {t.firstTry})
             </p>
           </div>
         </div>
@@ -411,11 +501,13 @@ function ResultsScreen({
           <span className="dust-chip dust-chip--lg">✨ +{result.gained}</span>
         </div>
 
-        {result.firstClear ? (
+        {result.rescuedPet || unlockedGame ? (
           <div className="celebrate-banner">
-            <span>
-              {planet.pet.emoji} <strong>{t.rescuedPet}</strong> {planet.pet.name[save.lang]}
-            </span>
+            {result.rescuedPet ? (
+              <span>
+                {planet.pet.emoji} <strong>{t.rescuedPet}</strong> {planet.pet.name[save.lang]}
+              </span>
+            ) : null}
             {unlockedGame ? (
               <span>
                 {unlockedGame.emoji} <strong>{t.unlockedGame}</strong> {unlockedGame.name[save.lang]}
@@ -446,9 +538,10 @@ function ResultsScreen({
         ) : null}
 
         <div className="results-actions">
-          {result.unlocked ? (
-            <button type="button" className="btn btn--primary" onClick={onNextWorld}>
-              {result.unlocked.emoji} {t.nextWorld}: {result.unlocked.name[save.lang]} →
+          {result.nextMission ? (
+            <button type="button" className="btn btn--primary" onClick={() => onNextMission(result.nextMission)}>
+              {result.nextMission.planet.emoji} {t.nextMission}: {result.nextMission.step.icon}{' '}
+              {result.nextMission.step.name[save.lang]} →
             </button>
           ) : (
             <button type="button" className="btn btn--primary" onClick={onAgain}>
@@ -467,12 +560,11 @@ function ResultsScreen({
 // ---------------------------------------------------------------------------
 // App Root
 // ---------------------------------------------------------------------------
-const FORCED_TYPES = ['choice', 'missing', 'groups', 'pair', 'compare', 'sequence', 'build', 'word']
-
 export default function App() {
   const [save, setSave] = useState(loadSave)
-  const [screen, setScreen] = useState('map') // map | play | results | clubhouse | arcade-hub | arcade-play
+  const [screen, setScreen] = useState('map')
   const [planetId, setPlanetId] = useState(PLANETS[0].id)
+  const [stepNum, setStepNum] = useState(1)
   const [runKey, setRunKey] = useState(0)
   const [result, setResult] = useState(null)
   const [activeGame, setActiveGame] = useState(null)
@@ -483,12 +575,6 @@ export default function App() {
   const t = STRINGS[save.lang] || STRINGS.en
   const planet = PLANETS.find((p) => p.id === planetId) || PLANETS[0]
   const look = LOOKS.find((l) => l.id === save.equipped) || null
-
-  const forcedType = useMemo(() => {
-    if (!import.meta.env.DEV) return null
-    const value = new URLSearchParams(window.location.search).get('type')
-    return FORCED_TYPES.includes(value) ? value : null
-  }, [])
 
   useEffect(() => {
     try {
@@ -514,38 +600,59 @@ export default function App() {
     setToastKey((k) => k + 1)
   }
 
-  const startPlanet = (id) => {
+  const startMission = (id, step = 1) => {
     sound.ready()
     sound.tap()
     setPlanetId(id)
+    setStepNum(step)
     setRunKey((k) => k + 1)
     setScreen('play')
   }
 
-  const finishRun = (run) => {
-    const prevBest = save.best[planet.id] || 0
-    const medal = run.firstTry >= RUN_SIZE ? 3 : run.firstTry >= 4 ? 2 : 1
-    const best = Math.max(prevBest, medal)
-    const firstClear = prevBest === 0
-    const bonus = (firstClear ? FIRST_BONUS : 0) + MEDAL_BONUS[medal]
-    const gained = run.dust + bonus
-    const idx = PLANETS.findIndex((p) => p.id === planet.id)
-    const next = PLANETS[idx + 1] || null
+  const markSeenDemo = (id) => {
+    setSave((prev) => ({ ...prev, seenDemo: { ...prev.seenDemo, [id]: true } }))
+  }
 
-    setSave((prev) => ({
-      ...prev,
-      dust: prev.dust + gained,
-      best: { ...prev.best, [planet.id]: best },
-    }))
+  const finishRun = (run) => {
+    const key = `${planet.id}:${stepNum}`
+    const prevStepBest = save.stepBest?.[key] || 0
+    const medal = run.firstTry >= RUN_SIZE ? 3 : run.firstTry >= 4 ? 2 : 1
+    const firstStepClear = prevStepBest === 0
+    const wasMastered = worldMastered(planet.id, save)
+    const rescuedPet = stepNum === 3 && !wasMastered
+    const unlockedGame = stepNum === 1 && firstStepClear && planet.unlocksGame ? planet.unlocksGame : null
+    const bonus = (firstStepClear ? FIRST_BONUS : 0) + MEDAL_BONUS[medal] + (rescuedPet ? 10 : 0)
+    const gained = run.dust + bonus
+
+    const nextStepBest = { ...save.stepBest, [key]: Math.max(prevStepBest, medal) }
+    const nextBest = stepNum === 3 ? { ...save.best, [planet.id]: Math.max(save.best[planet.id] || 0, medal) } : save.best
+
+    const updatedSave = {
+      ...save,
+      dust: save.dust + gained,
+      best: nextBest,
+      stepBest: nextStepBest,
+    }
+    setSave(updatedSave)
+
+    // Determine next mission (next step in this world, or Step 1 of next world)
+    let nextMission = null
+    if (stepNum < 3) {
+      nextMission = { planet, step: STEPS[stepNum] }
+    } else {
+      const idx = PLANETS.findIndex((p) => p.id === planet.id)
+      if (PLANETS[idx + 1]) nextMission = { planet: PLANETS[idx + 1], step: STEPS[0] }
+    }
+
     setResult({
+      stepNum,
       medal,
-      best,
-      firstClear,
       gained,
       total: run.total,
       firstTry: run.firstTry,
-      unlocked: firstClear ? next : null,
-      unlockedGame: firstClear ? planet.unlocksGame : null,
+      rescuedPet,
+      unlockedGame,
+      nextMission,
       playedReward: false,
     })
     setScreen('results')
@@ -633,7 +740,7 @@ export default function App() {
         <MapScreen
           save={save}
           t={t}
-          onPlay={startPlanet}
+          onPlay={startMission}
           onClubhouse={() => {
             sound.tap()
             setScreen('clubhouse')
@@ -651,9 +758,10 @@ export default function App() {
         <PlayScreen
           key={runKey}
           planet={planet}
+          stepNum={stepNum}
           save={save}
           t={t}
-          forcedType={forcedType}
+          onSeenDemo={markSeenDemo}
           onFinish={finishRun}
           onExit={exitRun}
           onToggleSound={toggleSound}
@@ -667,8 +775,8 @@ export default function App() {
           save={save}
           t={t}
           onPlayReward={(game) => launchArcade(game, 'results')}
-          onNextWorld={() => startPlanet(result.unlocked.id)}
-          onAgain={() => startPlanet(planet.id)}
+          onNextMission={(m) => startMission(m.planet.id, m.step.num)}
+          onAgain={() => startMission(planet.id, stepNum)}
           onMap={() => setScreen('map')}
         />
       ) : null}
