@@ -1,134 +1,182 @@
 import Matter from 'matter-js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ARCADE_GAMES, assignedGame, SESSION_SECONDS } from '../src/arcade/catalog.js'
-import { ArcadeEngine } from '../src/arcade/engine.js'
-function seeded(seed=42) {return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
-function advance(engine,seconds){for(let i=0;i<Math.ceil(seconds*60);i++)engine.update(1/60)}
+import { ARCADE_GAMES, gameById, isGameUnlocked, rewardChoices, unlockedGames } from '../src/arcade/catalog.js'
+import { ArcadeEngine, JUMPER_GOAL, MAX_HEARTS, RUNNER_GOAL, SNAKE_GOAL, W } from '../src/arcade/engine.js'
 
-test('30 automatically assigned missions include ten arcade mechanics and rotate on replay',()=>{
-  assert.equal(ARCADE_GAMES.length,30)
-  assert.equal(new Set(ARCADE_GAMES.map(g=>g.id)).size,30)
-  assert.equal(new Set(ARCADE_GAMES.map(g=>g.kind)).size,10)
-  for(let world=0;world<12;world++){
-    assert.notEqual(assignedGame(world,3).id,assignedGame(world,6).id)
-    assert.notEqual(assignedGame(world,3).id,assignedGame(world,3,2).id)
-    assert.equal(assignedGame(world,3).id,assignedGame(world,3).id)
+function seeded(seed = 42) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
   }
+}
+
+function advance(engine, seconds) {
+  for (let i = 0; i < Math.ceil(seconds * 60); i += 1) engine.update(1 / 60)
+}
+
+test('6 showcase arcade games unlock progressively with Meteor Slingshot open on day 1', () => {
+  assert.equal(ARCADE_GAMES.length, 6)
+  assert.equal(new Set(ARCADE_GAMES.map((g) => g.id)).size, 6)
+  assert.equal(isGameUnlocked(gameById('sling'), {}), true)
+  assert.equal(isGameUnlocked(gameById('breakout'), {}), false)
+  assert.equal(unlockedGames({}).length, 1)
+  assert.equal(unlockedGames({ sprout: 3, crystal: 2 }).length, 3)
+
+  const choices = rewardChoices({ id: 'sprout', unlocksGame: 'breakout' }, { sprout: 3 })
+  assert.equal(choices.length, 2)
+  assert.equal(choices[0].id, 'breakout')
 })
 
-test('each full game lasts over three minutes, recovers after crashes, and finishes once',()=>{
-  assert.ok(SESSION_SECONDS>=180 && SESSION_SECONDS<=600)
-  for(const game of ARCADE_GAMES){
-    const e=new ArcadeEngine(game,seeded())
-    // Some inputs exercise motion, projectiles, collision, and recovery for the entire session.
-    for(let frame=0;frame<SESSION_SECONDS*60-1;frame++){
-      if(frame%120===0){e.action();e.steer(frame%240===0?1:-1,0)}
-      e.input.right=frame%240<120;e.input.left=!e.input.right
-      if(frame%80===0)e.pointer(60+frame%240,350,'down')
-      if(frame%80===20)e.pointer(30,425,'up')
-      e.update(1/60)
-      assert.ok(Number.isFinite(e.player.x)&&Number.isFinite(e.player.y),game.id)
-      assert.ok(e.objects.length<250,game.id)
-      if(e.sling)assert.ok(e.sling.engine.world.bodies.length<100,game.id)
-      assert.ok(e.particles.length<=220,game.id)
-      assert.equal(e.completed,false,game.id)
+test('slingshot supports relative drag from center of screen, mid-air tap power, and 3-tower victory', () => {
+  const e = new ArcadeEngine(gameById('sling'), seeded())
+  // Drag starting from middle of canvas (x=240) pulling down-left to (x=175, y=325)
+  e.pointer(240, 260, 'down')
+  e.pointer(175, 325, 'move')
+  assert.ok(e.aim.x > 300 && e.aim.y < -250)
+  e.pointer(175, 325, 'up')
+  assert.ok(e.projectile && e.projectile.vx > 0 && e.projectile.vy < 0)
+
+  // Mid-air tap anywhere triggers power!
+  advance(e, 0.2)
+  const usedBefore = e.projectile.powerUsed
+  e.pointer(200, 150, 'down')
+  assert.equal(usedBefore, false)
+  assert.equal(e.projectile.powerUsed, true)
+
+  // Clear all 3 towers -> immediate win with 3 stars!
+  for (let tower = 0; tower < 3; tower += 1) {
+    for (const item of e.sling.bodies) {
+      if (item.material === 'alien') item.dead = true
     }
-    advance(e,.1)
-    assert.equal(e.completed,true,game.id)
-    assert.equal(e.stage,4,game.id)
-    const score=e.score, time=e.time
-    advance(e,10)
-    assert.equal(e.score,score);assert.equal(e.time,time)
-    assert.equal(e.events.filter(event=>event==='complete').length,1)
+    advance(e, 1.7)
   }
+  assert.equal(e.won, true)
+  assert.equal(e.completed, true)
+  assert.equal(e.starsEarned(), 3)
 })
 
-test('snake cannot reverse into itself, wraps at edges, and grows when eating',()=>{
-  const e=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='snake'),seeded())
-  e.steer(-1,0);assert.deepEqual(e.nextDirection,{x:1,y:0})
-  e.food={x:9,y:12};advance(e,.17);assert.equal(e.snake.length,4);assert.equal(e.score,20)
-  e.snake=[{x:17,y:4},{x:16,y:4},{x:15,y:4}];advance(e,.17);assert.equal(e.snake[0].x,0)
+test('resting slingshot towers remain stable and removing a support topples beams', () => {
+  const e = new ArcadeEngine(gameById('sling'), seeded())
+  e.sling.armed = true
+  const beam = e.sling.bodies.find((o) => o.material === 'wood' && o.w > 100)
+  const startY = beam.body.position.y
+  const count = e.sling.bodies.length
+  advance(e, 5)
+  assert.equal(e.sling.bodies.length, count)
+
+  const support = e.sling.bodies.find((o) => o.material === 'wood' && o.h > 40)
+  e.sling.damage(support, 100)
+  advance(e, 1.2)
+  assert.ok(Math.abs(beam.body.angle) > 0.05 || beam.body.position.y > startY + 10)
 })
 
-test('slingshot launch transfers impact, earns points, and reloads',()=>{
-  const e=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='sling'),seeded())
+test('breakout clears 2 pixel-art waves to win and activates fireball/multiball power-ups', () => {
+  const e = new ArcadeEngine(gameById('breakout'), seeded())
+  assert.equal(e.wave, 1)
+  assert.ok(e.objects.length > 10)
+  e.setPower('multi')
+  assert.equal(e.extraBalls.length, 2)
+  // Clear wave 1 -> wave 2
+  e.objects = []
+  advance(e, 0.05)
+  assert.equal(e.wave, 2)
+  assert.ok(e.objects.length > 10)
+  // Clear wave 2 -> victory!
+  e.objects = []
+  advance(e, 0.05)
+  assert.equal(e.won, true)
+  assert.equal(e.completed, true)
+})
+
+test('cloud hopper wraps across screen edges and wins at 1000m summit', () => {
+  const e = new ArcadeEngine(gameById('jumper'), seeded())
+  e.player.x = -16
+  advance(e, 0.02)
+  assert.ok(e.player.x > W - 20)
+  e.height = JUMPER_GOAL
+  advance(e, 0.02)
+  assert.equal(e.won, true)
+})
+
+test('moon dash double-jump is bounded, mushrooms bounce, and finish line wins', () => {
+  const e = new ArcadeEngine(gameById('runner'), seeded())
   e.action()
-  assert.ok(e.projectile.vx>0&&e.projectile.vy<0)
-  advance(e,5)
-  assert.equal(e.projectile,null)
-  assert.ok(e.score>0)
-  assert.ok(e.sling.targets<2)
+  e.action()
+  e.action()
+  assert.equal(e.jumps, 2)
+  e.distance = RUNNER_GOAL
+  advance(e, 0.02)
+  assert.equal(e.won, true)
 })
 
-test('resting towers remain stable, while removing a support makes beams tilt and fall',()=>{
-  const e=new ArcadeEngine(ARCADE_GAMES.find(g=>g.id==='sling-0'),seeded())
-  e.sling.armed=true
-  const beam=e.sling.bodies.find(o=>o.material==='wood'&&o.w===120)
-  const start={...beam.body.position}, count=e.sling.bodies.length
-  advance(e,8)
-  assert.equal(e.sling.bodies.length,count)
-  assert.ok(e.sling.bodies.every(o=>Math.abs(o.hp-o.maxHp)<.001))
-  const support=e.sling.bodies.find(o=>o.material==='wood'&&o.x<240&&o.h===54)
-  e.sling.damage(support,100)
-  advance(e,1.3)
-  assert.ok(Math.abs(beam.body.angle)>.05||beam.body.position.y>start.y+12)
+test('star defender uses thumb-offset drag and wins when Giant Mothership is defeated', () => {
+  const e = new ArcadeEngine(gameById('blaster'), seeded())
+  e.pointer(180, 350, 'down')
+  assert.equal(e.target.y, 304)
+  // Fast-forward waves to boss
+  e.wave = 2
+  e.enemiesToSpawn = 0
+  e.objects = []
+  advance(e, 0.05)
+  assert.ok(e.boss && e.boss.type === 'boss')
+  e.boss.hp = 1
+  e.shots.push({ x: e.boss.x, y: e.boss.y, vx: 0, vy: -10, w: 10, h: 10 })
+  advance(e, 0.05)
+  assert.equal(e.won, true)
 })
 
-test('the same physical impact breaks wood but leaves heavy stone standing',()=>{
-  const result={}
-  for(const material of ['wood','stone']){
-    const e=new ArcadeEngine(ARCADE_GAMES.find(g=>g.id==='sling-0'),seeded())
-    for(const item of e.sling.bodies)Matter.Composite.remove(e.sling.engine.world,item.body)
-    e.sling.bodies=[]
-    const target=e.sling.add(240,397,22,54,material)
-    e.action()
-    Matter.Body.setPosition(e.projectile.body,{x:190,y:397})
-    Matter.Body.setVelocity(e.projectile.body,{x:4,y:0})
-    advance(e,.16)
-    result[material]=target
+test('stardust snake has 3 berries, spawns Warp Portal at 15 berries, and wins on entry', () => {
+  const e = new ArcadeEngine(gameById('snake'), seeded())
+  assert.equal(e.foods.length, 3)
+  e.steer(-1, 0) // Cannot reverse into itself
+  assert.equal(e.dirQueue.length, 0)
+
+  e.snacks = SNAKE_GOAL - 1
+  e.foods[0] = { x: e.snake[0].x + 1, y: e.snake[0].y, golden: false }
+  advance(e, 0.2)
+  assert.ok(e.portal)
+
+  e.snake[0] = { x: e.portal.x - 1, y: e.portal.y }
+  e.direction = { x: 1, y: 0 }
+  advance(e, 0.2)
+  assert.equal(e.won, true)
+})
+
+test('3-heart gentle stakes end kindly while banking proportional stardust', () => {
+  const e = new ArcadeEngine(gameById('runner'), seeded())
+  e.distance = RUNNER_GOAL * 0.6
+  e.score = 120
+  for (let i = 0; i < MAX_HEARTS; i += 1) {
+    e.shield = 0
+    e.hitStop = 0
+    e.hurt()
   }
-  assert.equal(result.wood.dead,true)
-  assert.ok(!result.stone.dead&&result.stone.hp>0&&result.stone.hp<result.stone.maxHp)
+  assert.equal(e.completed, true)
+  assert.equal(e.won, false)
+  assert.equal(e.hearts, 0)
+  assert.equal(e.starsEarned(), 1)
+  assert.ok(e.stardustEarned() >= 3)
 })
 
-test('special shots split into real bodies and bombs impart motion to the tower',()=>{
-  for(const type of ['split','bomb']){
-    const e=new ArcadeEngine(ARCADE_GAMES.find(g=>g.id==='sling-0'),seeded())
-    e.sling.shots=type==='split'?1:2
-    e.action();advance(e,.2)
-    if(type==='bomb')Matter.Body.setPosition(e.projectile.body,{x:235,y:350})
-    e.action()
-    if(type==='split'){
-      assert.equal(e.sling.projectiles.length,3)
-      assert.equal(new Set(e.sling.projectiles.map(o=>o.body.id)).size,3)
-      assert.ok(e.sling.projectiles[1].body.velocity.y!==e.sling.projectiles[2].body.velocity.y)
-    }else{
-      assert.equal(e.projectile,null)
-      assert.equal(e.sling.rings.length,1)
-      assert.ok(e.sling.bodies.some(o=>o.body.speed>1))
+test('all 6 arcade engines stay numerically stable with bounded entities under active input', () => {
+  for (const game of ARCADE_GAMES) {
+    const e = new ArcadeEngine(game, seeded(99))
+    for (let frame = 0; frame < 60 * 50; frame += 1) {
+      if (e.completed) break
+      if (frame % 45 === 0) e.pointer(220, 280, 'down')
+      if (frame % 45 === 10) e.pointer(140 + (frame % 120), 340, 'move')
+      if (frame % 45 === 20) e.pointer(140, 340, 'up')
+      if (frame % 30 === 0) {
+        e.steer(frame % 60 === 0 ? 1 : 0, frame % 60 === 0 ? 0 : 1)
+        e.action()
+      }
+      e.update(1 / 60)
+      assert.ok(Number.isFinite(e.player.x) && Number.isFinite(e.player.y), game.id)
+      assert.ok(e.objects.length < 180, game.id)
+      assert.ok(e.particles.length <= 220, game.id)
+      assert.ok(e.goalProgress() >= 0 && e.goalProgress() <= 1, game.id)
+      assert.ok(typeof e.goalStatus('en') === 'string' && typeof e.goalStatus('es') === 'string', game.id)
     }
   }
-})
-
-test('combos reward a streak, reset after bumps, and power pickups change actual gameplay',()=>{
-  const e=new ArcadeEngine(ARCADE_GAMES.find(g=>g.id==='sling-0'),seeded())
-  for(let i=0;i<4;i++)e.gain(0,0,10)
-  assert.equal(e.combo,2);assert.equal(e.score,50)
-  e.shield=0;e.crash();assert.equal(e.combo,1)
-  const breakout=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='breakout'),seeded())
-  breakout.pickups=[{x:breakout.player.x,y:breakout.player.y,w:26,h:26}]
-  advance(breakout,.05)
-  assert.equal(breakout.power,'multi');assert.equal(breakout.extraBalls.length,2)
-  assert.ok(breakout.player.w>88)
-  const blaster=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='blaster'),seeded())
-  advance(blaster,25)
-  assert.ok(blaster.objects.some(o=>o.type==='boss'))
-  assert.ok(blaster.enemyShots.length>0)
-})
-
-test('flight tap gives lift, runner double jump is bounded, and blaster recharge prevents spam',()=>{
-  const flight=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='flap'),seeded());flight.action();assert.ok(flight.player.vy<0)
-  const runner=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='runner'),seeded());runner.action();runner.action();runner.action();assert.equal(runner.jumps,2)
-  const blaster=new ArcadeEngine(ARCADE_GAMES.find(g=>g.kind==='blaster'),seeded());blaster.action();const shots=blaster.shots.length;blaster.action();assert.equal(blaster.shots.length,shots);advance(blaster,5.1);blaster.action();assert.equal(Math.round(blaster.cooldown),5)
 })

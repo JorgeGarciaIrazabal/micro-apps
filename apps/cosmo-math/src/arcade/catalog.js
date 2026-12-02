@@ -1,24 +1,87 @@
-const families = [
-  ['snake', '🐍', ['Stardust Snake', 'Garden Gobbler', 'Portal Python'], ['Serpiente estelar', 'Glotón del jardín', 'Pitón de portales'], 'Swipe or use the arrows to steer. Gobble glowing fruit and grow!', 'Desliza o usa las flechas. ¡Come fruta brillante y crece!'],
-  ['flap', '🪽', ['Moonbird', 'Bubble Wings', 'Firefly Flight'], ['Pájaro lunar', 'Alas de burbuja', 'Vuelo de luciérnaga'], 'Tap to flap. Fly through the openings and scoop up stars.', 'Toca para aletear. Pasa por los huecos y recoge estrellas.'],
-  ['sling', '☄️', ['Meteor Mayhem', 'Balloon Bandits', 'Lunar Knockdown'], ['Lluvia de meteoros', 'Bandidos de globos', 'Derribo lunar'], 'Pull the comet back, then let go! Knock down the wobbly alien towers.', 'Tira del cometa y suelta. ¡Derriba las torres alienígenas!'],
-  ['breakout', '🧱', ['Prism Breaker', 'Bumper Galaxy', 'Crystal Smash'], ['Rompeprismas', 'Galaxia de rebotes', 'Destroza cristales'], 'Slide to move your paddle. Bounce the ball and smash the crystals.', 'Desliza para mover la pala. Rebota la pelota y rompe los cristales.'],
-  ['blaster', '🚀', ['Star Defender', 'Saucer Swarm', 'Comet Patrol'], ['Defensor estelar', 'Enjambre de platillos', 'Patrulla de cometas'], 'Slide to steer. Your ship fires automatically. Tap BLAST for a super shot!', 'Desliza para pilotar. La nave dispara sola. ¡Toca RAYO para un superdisparo!'],
-  ['runner', '🦊', ['Moon Dash', 'Mushroom Sprint', 'Lava Leap'], ['Carrera lunar', 'Esprint de setas', 'Salto de lava'], 'Tap to jump over obstacles. Tap again in the air for a double jump!', 'Toca para saltar obstáculos. ¡Toca otra vez en el aire para un salto doble!'],
-  ['catch', '🧺', ['Starberry Shower', 'Cosmic Kitchen', 'Rainbow Rain'], ['Lluvia de bayas', 'Cocina cósmica', 'Lluvia de arcoíris'], 'Slide your basket to catch treats. Dodge the chunky moon rocks!', 'Mueve la cesta para atrapar premios. ¡Esquiva las rocas lunares!'],
-  ['asteroid', '🛸', ['Asteroid Drift', 'Nebula Rescue', 'Meteor Storm'], ['Deriva de asteroides', 'Rescate nebuloso', 'Tormenta de meteoros'], 'Drag your ship through space. Collect crystals. Tap NOVA to clear a path!', 'Arrastra la nave. Recoge cristales. ¡Toca NOVA para despejar el camino!'],
-  ['jumper', '🐸', ['Cloud Hopper', 'Jelly Jump', 'Treetop Bounce'], ['Saltanubes', 'Salto gelatinoso', 'Rebote entre árboles'], 'Slide left and right to land on platforms. Your little explorer jumps by itself!', 'Desliza de lado a lado para caer en plataformas. ¡Tu explorador salta solo!'],
-  ['racer', '🏎️', ['Saturn Speedway', 'Neon Rally', 'Penguin Slide'], ['Circuito Saturno', 'Rally neón', 'Deslizamiento pingüino'], 'Swipe sideways to change lanes. Dodge traffic and collect energy. Hold BOOST to zoom!', 'Desliza de lado para cambiar de carril. Esquiva y recoge energía. ¡Mantén TURBO para acelerar!'],
+// 6 handcrafted showcase arcade mini-games — each with a clear 35–55s win goal.
+
+export const ARCADE_GAMES = [
+  {
+    id: 'sling',
+    kind: 'sling',
+    emoji: '☄️',
+    color: '#ffbb85',
+    unlockPlanet: null, // Unlocked right away so kids can try the Arcade on day 1!
+    name: { en: 'Meteor Slingshot', es: 'Tirachinas Meteoro' },
+    cue: { en: 'Drag anywhere & launch! Tap mid-air for power!', es: '¡Arrastra y lanza! ¡Toca en el aire para el poder!' },
+    goal: { en: 'Topple 3 alien towers', es: 'Derriba 3 torres alienígenas' },
+  },
+  {
+    id: 'breakout',
+    kind: 'breakout',
+    emoji: '🧱',
+    color: '#d9a2ff',
+    unlockPlanet: 'sprout',
+    name: { en: 'Crystal Smash', es: 'Rompecristales' },
+    cue: { en: 'Slide to bounce & smash every crystal!', es: '¡Desliza para rebotar y romper todo!' },
+    goal: { en: 'Clear 2 crystal shapes', es: 'Limpia 2 figuras de cristal' },
+  },
+  {
+    id: 'jumper',
+    kind: 'jumper',
+    emoji: '🐸',
+    color: '#8cf0a5',
+    unlockPlanet: 'crystal',
+    name: { en: 'Cloud Hopper', es: 'Saltanubes' },
+    cue: { en: 'Slide left & right — wrap across the edges!', es: '¡Desliza de lado a lado y cruza los bordes!' },
+    goal: { en: 'Climb 1,000m to space', es: 'Sube 1.000 m al espacio' },
+  },
+  {
+    id: 'runner',
+    kind: 'runner',
+    emoji: '🦊',
+    color: '#ffd38a',
+    unlockPlanet: 'reef',
+    name: { en: 'Moon Dash', es: 'Carrera Lunar' },
+    cue: { en: 'Tap to jump! Double-tap & stomp mushrooms!', es: '¡Toca para saltar! ¡Doble salto y pisa setas!' },
+    goal: { en: 'Reach the rocket pad', es: 'Llega a la pista cohete' },
+  },
+  {
+    id: 'blaster',
+    kind: 'blaster',
+    emoji: '🚀',
+    color: '#77e5ff',
+    unlockPlanet: 'hive',
+    name: { en: 'Star Defender', es: 'Defensor Estelar' },
+    cue: { en: 'Drag to dodge & auto-blast the giant boss!', es: '¡Arrastra para esquivar y vencer al jefe!' },
+    goal: { en: 'Defeat the Mothership', es: 'Vence a la Nave Madre' },
+  },
+  {
+    id: 'snake',
+    kind: 'snake',
+    emoji: '🐍',
+    color: '#79f2bd',
+    unlockPlanet: 'yard',
+    name: { en: 'Stardust Snake', es: 'Serpiente Estelar' },
+    cue: { en: 'Swipe or use arrows to eat 15 berries!', es: '¡Desliza o usa flechas y come 15 bayas!' },
+    goal: { en: 'Eat 15 berries & warp!', es: '¡Come 15 bayas y cruza el portal!' },
+  },
 ]
-export const ARCADE_GAMES = Array.from({ length: 3 }, (_, variant) => families.map(([kind, emoji, en, es, hintEn, hintEs], family) => ({
-  id: `${kind}-${variant}`, kind, variant, emoji,
-  name: { en: en[variant], es: es[variant] },
-  hint: { en: hintEn, es: hintEs },
-  color: ['#79f2bd', '#9bc9ff', '#ffbb85', '#d9a2ff', '#77e5ff', '#ffd38a', '#ff96bc', '#9db0ff', '#a5ef86', '#ffa9dc'][family],
-}))).flat()
-export const STAGE_SECONDS = 50
-export const STAGES = 4
-export const SESSION_SECONDS = STAGE_SECONDS * STAGES
-export function assignedGame(worldIndex, checkpoint, visit = 0) {
-  return ARCADE_GAMES[(worldIndex * 2 + (checkpoint === 6 ? 1 : 0) + visit * 7) % ARCADE_GAMES.length]
+
+export function isGameUnlocked(game, best = {}) {
+  return !game.unlockPlanet || (best[game.unlockPlanet] || 0) > 0
+}
+
+export function unlockedGames(best = {}) {
+  return ARCADE_GAMES.filter((g) => isGameUnlocked(g, best))
+}
+
+export function gameById(id) {
+  return ARCADE_GAMES.find((g) => g.id === id) || ARCADE_GAMES[0]
+}
+
+// Pick up to 2 exciting reward choices after finishing a planet.
+export function rewardChoices(planet, best = {}) {
+  const open = unlockedGames(best)
+  const featured = planet?.unlocksGame ? gameById(planet.unlocksGame) : null
+  const primary = featured && open.some((g) => g.id === featured.id) ? featured : open.at(-1) || ARCADE_GAMES[0]
+  const others = open.filter((g) => g.id !== primary.id)
+  if (!others.length) return [primary]
+  const secondary = others[Math.floor(Math.random() * others.length)]
+  return [primary, secondary]
 }

@@ -391,13 +391,12 @@ function initModalsAndCarousels() {
       title: "Cosmo's Math Odyssey — Maths & Arcade Adventures",
       icon: '👽',
       tech: ['React 19', 'Canvas Arcade', 'WebAudio Kit', 'localStorage Progress', 'Bilingual UI (EN/ES)', 'Vite'],
-      overview: 'A phone-friendly maths adventure across twelve worlds. Complete eight maths tasks per mission, with an automatically assigned arcade game after tasks three and six. Each game has four stages lasting about three minutes twenty seconds of active play. Rescue companions, collect adventure badges, grow your explorer rank and build a sanctuary with stardust.',
+      overview: 'A streamlined, kid-first maths adventure across six distinct worlds. Complete six tactile math challenges per world with visual Ten-Frame, Frog Number-Line, and Equal-Groups helpers, then pick a snappy 45-second goal-based arcade reward game. Rescue interactive space pets, dress up Cosmo (outfits appear inside the arcade games too!), and replay any unlocked game anytime from the Arcade Hub.',
       features: [
-        '<b>Twelve worlds:</b> practise addition, subtraction, missing numbers, comparisons, sequences and place value, progressing from numbers to 10 through numbers to 100.',
-        '<b>Proper arcade breaks:</b> 30 missions across Snake, flappy flight, slingshot knockdowns, brick breaking, space shooting, running, catching, asteroid dodging, platform jumping and racing. Games are assigned for the child; there is no game picker or duration selector.',
-        '<b>Made for phones:</b> swipe steering, drag aiming, large thumb controls and layouts for small portrait screens and landscape. Keyboard controls also work on desktop.',
-        '<b>Lasting rewards:</b> rescue a named companion from each world, earn badges and explorer ranks, and build six sanctuary projects with stardust. Arcade personal bests save alongside lesson progress.',
-        '<b>Gentle recovery:</b> bumps grant a temporary shield, games can be paused, and the child can return to the lesson early. Maths mistakes open counting support. English and Spanish, sound controls, no ads or typing.'
+        '<b>Six distinct worlds:</b> smooth age-7 progression from sums to 10, bridging 10, take-aways to 20, real doubles & equal groups, tens & ones to 100, and grand galaxy mix.',
+        '<b>6 showcase goal-based arcade games:</b> Meteor Slingshot (topple 3 physics towers), Crystal Smash (pixel-art brick waves), Cloud Hopper (climb 1,000m to space), Moon Dash (mushroom stomps & rocket finish), Star Defender (Mothership boss rush), and Stardust Snake (eat 15 berries to open the Warp Portal).',
+        '<b>Made for small hands:</b> drag-anywhere slingshot aiming, thumb-offset spaceship steering, zero cluttered arrow bars on touch games, and EN/ES tap-to-hear read-aloud.',
+        '<b>Cosmo’s Ship & Arcade Hub:</b> one unified place to tap and cheer with rescued pets, buy Cosmo outfits with stardust, and launch unlocked mini-games anytime.'
       ]
     },
     'house-designer': {
