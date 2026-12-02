@@ -126,19 +126,39 @@ export function TrickDemoCard({ planet, lang, t, onStart }) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Bridge to 10 Toy — Crystal Slicer (8 + 5 -> 10 + 3)
+// 1. Bridge to 10 — Interactive Crystal Slicer!
+// Child taps the exact scissor cut-line on the bar of `b` crystals to make 10!
+// Only Question 1 (`isFirst`) softly highlights the right scissor cut.
 // ---------------------------------------------------------------------------
-function Bridge10Toy({ c, t, solved, onAttempt }) {
+function Bridge10Toy({ c, t, isFirst, solved, onAttempt }) {
   const [sliced, setSliced] = useState(false)
+  const [previewCut, setPreviewCut] = useState(null)
+  const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
     setSliced(false)
+    setPreviewCut(null)
+    setFeedback('')
   }, [c.id])
 
-  const doSlice = () => {
+  const trySlice = (cut) => {
     if (sliced) return
-    sound.pairHit(1)
-    setSliced(true)
+    if (cut === c.need) {
+      sound.pairHit(1)
+      setPreviewCut(cut)
+      setFeedback('')
+      setSliced(true)
+    } else {
+      sound.wrong()
+      setPreviewCut(cut)
+      const sum = c.a + cut
+      const msg = (sum < 10 ? t.sliceTooSmall : t.sliceTooBig)
+        .replace('{a}', c.a)
+        .replace('{cut}', cut)
+        .replace('{sum}', sum)
+      setFeedback(msg)
+      setTimeout(() => setPreviewCut(null), 900)
+    }
   }
 
   return (
@@ -163,36 +183,53 @@ function Bridge10Toy({ c, t, solved, onAttempt }) {
         )}
       </div>
 
-      <div className="bridge-stage">
-        <div className={`tenframe ${sliced ? 'tenframe--gold' : ''}`}>
-          {Array.from({ length: 10 }, (_, i) => {
-            const isBase = i < c.a
-            const isFilled = sliced && !isBase
-            return (
-              <span
-                key={i}
-                className={`tf-cell ${isBase ? 'tf-cell--a' : isFilled ? 'tf-cell--b is-pop' : 'tf-cell--ask'}`}
-              >
-                <span className="tf-dot" />
-              </span>
-            )
-          })}
-        </div>
-
-        <div className="loose-stack">
-          <span className="loose-label">{sliced ? `+${c.rest}` : `+${c.b}`}</span>
-          <div className="loose-dots">
-            {Array.from({ length: sliced ? c.rest : c.b }, (_, i) => (
-              <span key={i} className={`loose-dot ${!sliced && i < c.need ? 'is-moving' : ''}`} />
-            ))}
-          </div>
-        </div>
+      {/* 10-frame tray holding `a` crystals */}
+      <div className={`tenframe ${sliced ? 'tenframe--gold' : ''} ${previewCut && !sliced ? 'is-wobble' : ''}`}>
+        {Array.from({ length: 10 }, (_, i) => {
+          const isBase = i < c.a
+          const isFilled = sliced && !isBase
+          const isPreview = !sliced && previewCut !== null && i >= c.a && i < Math.min(10, c.a + previewCut)
+          return (
+            <span
+              key={i}
+              className={`tf-cell ${
+                isBase ? 'tf-cell--a' : isFilled || isPreview ? 'tf-cell--b is-pop' : 'tf-cell--ask'
+              }`}
+            >
+              <span className="tf-dot" />
+            </span>
+          )
+        })}
       </div>
 
       {!sliced ? (
-        <button type="button" className="btn btn--trick" onClick={doSlice}>
-          ✂️ {t.sliceBtn.replace('{need}', c.need)}
-        </button>
+        <>
+          <p className="toy-hint">
+            {feedback ||
+              (isFirst
+                ? t.sliceFirstHint
+                : t.slicePrompt.replace('{b}', c.b).replace('{a}', c.a))}
+          </p>
+
+          {/* Interactive crystal bar with tappable scissor cut-lines between every crystal */}
+          <div className="slice-bar" role="group" aria-label={t.slicePrompt}>
+            {Array.from({ length: c.b }, (_, i) => (
+              <div className="slice-unit" key={i}>
+                <span className={`slice-gem ${previewCut !== null && i < previewCut ? 'is-tried' : ''}`} />
+                {i < c.b - 1 ? (
+                  <button
+                    type="button"
+                    className={`slice-cut ${isFirst && i + 1 === c.need ? 'is-hint' : ''}`}
+                    onClick={() => trySlice(i + 1)}
+                    aria-label={`${i + 1} | ${c.b - (i + 1)}`}
+                  >
+                    ✂️
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </>
       ) : (
         <>
           <p className="toy-hint">{t.madeTen.replace('{rest}', c.rest)}</p>
@@ -204,33 +241,56 @@ function Bridge10Toy({ c, t, solved, onAttempt }) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Drop to 10 Toy — Two-Pop Bubble Dive (13 − 7 -> 10 − 4)
+// 2. Drop to 10 — Interactive Two-Stage Bubble Popper!
+// Child discovers (A) how many to pop to land on 10, AND (B) how many MORE to pop!
 // ---------------------------------------------------------------------------
-function Drop10Toy({ c, t, solved, onAttempt }) {
-  const [phase, setPhase] = useState(0) // 0: start, 1: dropped to 10, 2: popped rest from 10
+function Drop10Toy({ c, t, isFirst, solved, onAttempt }) {
+  const [phase, setPhase] = useState(0) // 0: pick ones to hit 10, 1: pick rest to finish b, 2: pick final answer
+  const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
     setPhase(0)
+    setFeedback('')
   }, [c.id])
 
-  const popLoose = () => {
-    sound.pairHit(0)
-    setPhase(1)
+  const pickDropToTen = (n) => {
+    if (n === c.ones) {
+      sound.pairHit(0)
+      setFeedback('')
+      setPhase(1)
+    } else {
+      sound.wrong()
+      setFeedback(
+        t.dropStep1Wrong.replace('{a}', c.a).replace('{pick}', n).replace('{left}', c.a - n),
+      )
+    }
   }
 
-  const popRest = () => {
-    sound.pairHit(2)
-    setPhase(2)
+  const pickRemaining = (n) => {
+    if (n === c.rest) {
+      sound.pairHit(1)
+      setFeedback('')
+      setPhase(2)
+    } else {
+      sound.wrong()
+      setFeedback(
+        t.dropStep2Wrong
+          .replace('{ones}', c.ones)
+          .replace('{pick}', n)
+          .replace('{sum}', c.ones + n)
+          .replace('{b}', c.b),
+      )
+    }
   }
 
   return (
     <div className="toy">
       <div className="equation equation--toy">
-        {phase === 0 ? (
+        {phase < 2 ? (
           <>
-            <span className="problem-num">{c.a}</span>
+            <span className={phase === 1 ? 'gold-num' : 'problem-num'}>{phase === 1 ? 10 : c.a}</span>
             <span className="problem-op">−</span>
-            <span className="problem-num">{c.b}</span>
+            <span className="problem-num">{phase === 1 ? '?' : c.b}</span>
             <span className="problem-eq">=</span>
             <span className="problem-answer">?</span>
           </>
@@ -261,110 +321,55 @@ function Drop10Toy({ c, t, solved, onAttempt }) {
           <span className="loose-label">{phase === 0 ? `+${c.ones}` : '0'}</span>
           <div className="loose-dots">
             {Array.from({ length: c.ones }, (_, i) => (
-              <span key={i} className={`loose-dot ${phase >= 1 ? 'is-popped' : ''}`} />
+              <span
+                key={i}
+                className={`loose-dot ${phase >= 1 ? 'is-popped' : isFirst ? 'is-moving' : ''}`}
+              />
             ))}
           </div>
         </div>
       </div>
 
       {phase === 0 ? (
-        <button type="button" className="btn btn--trick" onClick={popLoose}>
-          🫧 {t.popLooseBtn.replace('{ones}', c.ones)}
-        </button>
+        <>
+          <p className="toy-hint">{feedback || t.dropStep1Q}</p>
+          <div className="choice-row">
+            {c.step1.options.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={`mini-pick ${isFirst && n === c.ones ? 'is-hint' : ''}`}
+                onClick={() => pickDropToTen(n)}
+              >
+                −{n}
+              </button>
+            ))}
+          </div>
+        </>
       ) : phase === 1 ? (
         <>
-          <p className="toy-hint">{t.atTen.replace('{rest}', c.rest)}</p>
-          <button type="button" className="btn btn--trick" onClick={popRest}>
-            🫧 {t.popRestBtn.replace('{rest}', c.rest)}
-          </button>
+          <p className="toy-hint">
+            {feedback || t.dropStep2Q.replace('{ones}', c.ones).replace('{b}', c.b)}
+          </p>
+          <div className="choice-row">
+            {[...new Set([c.rest, Math.max(1, c.rest - 1), c.rest + 1, c.b])]
+              .sort((x, y) => x - y)
+              .slice(0, 4)
+              .map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`mini-pick ${isFirst && n === c.rest ? 'is-hint' : ''}`}
+                  onClick={() => pickRemaining(n)}
+                >
+                  −{n}
+                </button>
+              ))}
+          </div>
         </>
       ) : (
-        <OptionBubbles options={c.options} answer={c.answer} solved={solved} onAttempt={onAttempt} compact />
-      )}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// 3. Mirror Doubles Toy — Mirror Machine (6 + 7 -> 6 + 6 + 1)
-// ---------------------------------------------------------------------------
-function MirrorDoublesToy({ c, t, solved, onAttempt }) {
-  const [mirrored, setMirrored] = useState(false)
-
-  useEffect(() => {
-    setMirrored(false)
-  }, [c.id])
-
-  return (
-    <div className="toy">
-      <div className="equation equation--toy">
-        {mirrored ? (
-          <>
-            <span className="gold-num">{c.dbl}</span>
-            <span className="problem-op">+</span>
-            <span className="problem-num">{c.extra}</span>
-            <span className="problem-eq">=</span>
-            <span className="problem-answer">{solved ? c.answer : '?'}</span>
-          </>
-        ) : (
-          <>
-            <span className="problem-num">{c.a}</span>
-            <span className="problem-op">+</span>
-            <span className="problem-num">{c.b}</span>
-            <span className="problem-eq">=</span>
-            <span className="problem-answer">?</span>
-          </>
-        )}
-      </div>
-
-      <div className="mirror-stage">
-        <div className={`mirror-pod ${mirrored ? 'is-twin' : ''}`}>
-          <div className="mirror-bees">
-            {Array.from({ length: c.base }, (_, i) => (
-              <span key={i}>🐝</span>
-            ))}
-          </div>
-          <strong>{c.base}</strong>
-        </div>
-
-        <span className="mirror-divider">{mirrored ? '🪞' : '+'}</span>
-
-        <div className={`mirror-pod ${mirrored ? 'is-twin' : ''}`}>
-          <div className="mirror-bees">
-            {Array.from({ length: mirrored ? c.base : Math.max(c.a, c.b) }, (_, i) => (
-              <span key={i}>🐝</span>
-            ))}
-          </div>
-          <strong>{mirrored ? c.base : Math.max(c.a, c.b)}</strong>
-        </div>
-
-        {mirrored ? (
-          <div className="mirror-extra">
-            <span>{'🐝'.repeat(c.extra)}</span>
-            <strong>+{c.extra}</strong>
-          </div>
-        ) : null}
-      </div>
-
-      {!mirrored ? (
-        <button
-          type="button"
-          className="btn btn--trick"
-          onClick={() => {
-            sound.powerup()
-            setMirrored(true)
-          }}
-        >
-          🪞 {t.mirrorBtn.replace('{base}', c.base)}
-        </button>
-      ) : (
         <>
-          <p className="toy-hint">
-            {t.mirroredNote
-              .replace('{base}', c.base)
-              .replace('{dbl}', c.dbl)
-              .replace('{extra}', c.extra)}
-          </p>
+          <p className="toy-hint">{t.dropFinalQ}</p>
           <OptionBubbles options={c.options} answer={c.answer} solved={solved} onAttempt={onAttempt} compact />
         </>
       )}
@@ -373,57 +378,238 @@ function MirrorDoublesToy({ c, t, solved, onAttempt }) {
 }
 
 // ---------------------------------------------------------------------------
-// 4 & 5. Cargo Bay Toy — Peel Ones & Tens (World 4) + Crack-a-Ten (World 5)!
-// Guides Ones first, then Tens — and celebrates either order!
+// 3. Mirror Doubles — Child Peels Bees From the Bigger Side Until Equal Twins!
+// Then solves the double herself (NOT given away), then adds the stray bee(s)!
 // ---------------------------------------------------------------------------
-function CargoPeelToy({ c, t, solved, onAttempt }) {
-  const needsCrack = c.trick === 'crack10'
-  const isSub = c.op === '−'
-
-  const [cracked, setCracked] = useState(!needsCrack)
-  const [onesDone, setOnesDone] = useState(false)
-  const [tensDone, setTensDone] = useState(false)
+function MirrorDoublesToy({ c, t, isFirst, solved, onAttempt }) {
+  const [left, setLeft] = useState(c.a)
+  const [right, setRight] = useState(c.b)
+  const [peeled, setPeeled] = useState(0)
+  const [doubleSolved, setDoubleSolved] = useState(false)
+  const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
-    setCracked(!needsCrack)
-    setOnesDone(false)
-    setTensDone(false)
-  }, [c.id, needsCrack])
+    setLeft(c.a)
+    setRight(c.b)
+    setPeeled(0)
+    setDoubleSolved(false)
+    setFeedback('')
+  }, [c.id, c.a, c.b])
 
-  const baseTens = cracked && needsCrack ? c.crackedTens : c.aTens
-  const baseOnes = cracked && needsCrack ? c.crackedOnes : c.aOnes
+  const matched = left === right && peeled === c.extra
 
-  const curTens = tensDone ? (isSub ? baseTens - c.bTens : baseTens + c.bTens) : baseTens
-  const curOnes = onesDone ? (isSub ? baseOnes - c.bOnes : baseOnes + c.bOnes) : baseOnes
-  const curTotal = curTens * 10 + curOnes
+  const peelSide = (side) => {
+    if (matched) return
+    const mine = side === 'left' ? left : right
+    const other = side === 'left' ? right : left
+    if (mine <= other) {
+      sound.wrong()
+      setFeedback(t.mirrorSmallerWarn)
+      return
+    }
+    sound.pairHit(peeled)
+    setFeedback('')
+    if (side === 'left') setLeft((v) => v - 1)
+    else setRight((v) => v - 1)
+    setPeeled((v) => v + 1)
+  }
+
+  return (
+    <div className="toy">
+      <div className="equation equation--toy">
+        {!matched ? (
+          <>
+            <span className="problem-num">{c.a}</span>
+            <span className="problem-op">+</span>
+            <span className="problem-num">{c.b}</span>
+            <span className="problem-eq">=</span>
+            <span className="problem-answer">?</span>
+          </>
+        ) : !doubleSolved ? (
+          <>
+            <span className="gold-num">{left}</span>
+            <span className="problem-op">+</span>
+            <span className="gold-num">{right}</span>
+            <span className="problem-eq">=</span>
+            <span className="problem-answer">?</span>
+          </>
+        ) : (
+          <>
+            <span className="gold-num">{c.dbl}</span>
+            <span className="problem-op">+</span>
+            <span className="problem-num">{peeled}</span>
+            <span className="problem-eq">=</span>
+            <span className="problem-answer">{solved ? c.answer : '?'}</span>
+          </>
+        )}
+      </div>
+
+      <div className="mirror-stage">
+        <button
+          type="button"
+          className={`mirror-pod ${matched ? 'is-twin' : isFirst && left > right ? 'is-hint' : ''}`}
+          disabled={matched}
+          onClick={() => peelSide('left')}
+        >
+          <div className="mirror-bees">
+            {Array.from({ length: left }, (_, i) => (
+              <span key={i}>🐝</span>
+            ))}
+          </div>
+          <strong>{left}</strong>
+        </button>
+
+        <span className="mirror-divider">{matched ? '🪞' : '+'}</span>
+
+        <button
+          type="button"
+          className={`mirror-pod ${matched ? 'is-twin' : isFirst && right > left ? 'is-hint' : ''}`}
+          disabled={matched}
+          onClick={() => peelSide('right')}
+        >
+          <div className="mirror-bees">
+            {Array.from({ length: right }, (_, i) => (
+              <span key={i}>🐝</span>
+            ))}
+          </div>
+          <strong>{right}</strong>
+        </button>
+
+        {peeled > 0 ? (
+          <div className="mirror-extra">
+            <span>{'🐝'.repeat(peeled)}</span>
+            <strong>+{peeled}</strong>
+          </div>
+        ) : null}
+      </div>
+
+      {!matched ? (
+        <p className="toy-hint">{feedback || t.mirrorPrompt}</p>
+      ) : !doubleSolved ? (
+        <>
+          <p className="toy-hint">{t.mirrorSolveDouble.replaceAll('{base}', c.base)}</p>
+          <OptionBubbles
+            options={c.step1.options}
+            answer={c.dbl}
+            solved={false}
+            compact
+            onAttempt={(ok) => {
+              if (ok) {
+                sound.pairHit(2)
+                setDoubleSolved(true)
+              } else {
+                onAttempt(false)
+              }
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <p className="toy-hint">
+            {t.mirrorAddExtra.replace('{dbl}', c.dbl).replace('{extra}', c.extra)}
+          </p>
+          <OptionBubbles options={c.step2.options} answer={c.answer} solved={solved} onAttempt={onAttempt} compact />
+        </>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 4 & 5. Cargo Bay — Direct Block Unloading/Loading + Self-Discovered Crack-a-Ten!
+// Child taps individual 1-cubes & 10-rods to peel ones & tens (and decides when to crack a 10!).
+// On Q2–6, numeric totals are hidden so she reads her own blocks!
+// ---------------------------------------------------------------------------
+function CargoPeelToy({ c, t, isFirst, solved, onAttempt }) {
+  const isSub = c.op === '−'
+  const needsCrack = c.trick === 'crack10'
+
+  const [tens, setTens] = useState(c.aTens)
+  const [ones, setOnes] = useState(c.aOnes)
+  const [cracked, setCracked] = useState(false)
+  const [cargoVerified, setCargoVerified] = useState(false)
+  const [feedback, setFeedback] = useState('')
+
+  useEffect(() => {
+    setTens(c.aTens)
+    setOnes(c.aOnes)
+    setCracked(false)
+    setCargoVerified(false)
+    setFeedback('')
+  }, [c.id, c.aTens, c.aOnes])
+
+  const currentVal = tens * 10 + ones
+  const delta = isSub ? c.a - currentVal : currentVal - c.a
+
+  const tapOne = () => {
+    if (cargoVerified) return
+    setFeedback('')
+    if (isSub) {
+      if (ones <= 0) {
+        sound.wrong()
+        setFeedback(t.cargoCrackHint)
+        return
+      }
+      sound.tap()
+      setOnes((v) => v - 1)
+    } else {
+      if (ones >= 9) return
+      sound.tap()
+      setOnes((v) => v + 1)
+    }
+  }
+
+  const tapTen = () => {
+    if (cargoVerified) return
+    setFeedback('')
+    if (isSub) {
+      if (tens <= 0) return
+      sound.tap()
+      setTens((v) => v - 1)
+    } else {
+      if (tens >= 9) return
+      sound.tap()
+      setTens((v) => v + 1)
+    }
+  }
 
   const crackTen = () => {
-    if (cracked) return
+    if (cargoVerified || !isSub || tens <= 0 || ones > 12) return
     sound.boom()
+    setFeedback('')
+    setTens((v) => v - 1)
+    setOnes((v) => v + 10)
     setCracked(true)
   }
 
-  const doOnes = () => {
-    if (!cracked || onesDone) return
-    sound.pairHit(0)
-    setOnesDone(true)
+  const resetCargo = () => {
+    sound.tap()
+    setTens(c.aTens)
+    setOnes(c.aOnes)
+    setCracked(false)
+    setFeedback('')
   }
 
-  const doTens = () => {
-    if (!cracked || tensDone) return
-    sound.pairHit(1)
-    setTensDone(true)
+  const checkCargo = () => {
+    if (currentVal === c.answer) {
+      sound.pairHit(2)
+      setFeedback('')
+      setCargoVerified(true)
+    } else {
+      sound.wrong()
+      setFeedback(
+        (isSub ? t.cargoWrongSub : t.cargoWrongAdd).replace('{got}', delta).replace('{want}', c.b),
+      )
+    }
   }
 
-  const bothDone = onesDone && tensDone
-
-  const hint = !cracked
-    ? t.needCrack
-    : !onesDone
-      ? (isSub ? t.unloadOnes : t.loadOnes).replace('{u}', c.bOnes)
-      : !tensDone
-        ? (isSub ? t.unloadTens : t.loadTens).replace('{t}', c.bTens)
-        : t.doneBay
+  const promptText =
+    feedback ||
+    (needsCrack && !cracked && isFirst
+      ? t.cargoCrackHint
+      : isFirst
+        ? (isSub ? t.cargoFirstTip : t.cargoAddFirstTip).replace('{u}', c.bOnes).replace('{t}', c.bTens)
+        : (isSub ? t.cargoUnloadOrder : t.cargoLoadOrder).replace('{b}', c.b))
 
   return (
     <div className="toy">
@@ -435,102 +621,138 @@ function CargoPeelToy({ c, t, solved, onAttempt }) {
         <span className="problem-answer">{solved ? c.answer : '?'}</span>
       </div>
 
-      <p className="toy-hint">{hint}</p>
+      <p className="toy-hint">{cargoVerified ? t.cargoCountLeft : promptText}</p>
 
       <div className="cargo-hold">
         {/* Tens Bay */}
-        <div className={`cargo-bay ${!cracked ? 'is-alert' : onesDone && !tensDone ? 'is-guided' : ''}`}>
+        <div className={`cargo-bay ${needsCrack && !cracked && isFirst ? 'is-alert' : ''}`}>
           <div className="cargo-bay-head">
             <span>{t.tensBay}</span>
-            <strong>{curTens * 10}</strong>
+            {isFirst || cargoVerified ? <strong>{tens * 10}</strong> : null}
           </div>
           <div className="cargo-rods">
-            {Array.from({ length: curTens }, (_, i) => (
+            {Array.from({ length: tens }, (_, i) => (
               <button
                 key={i}
                 type="button"
-                className={`stick ${!cracked && i === curTens - 1 ? 'is-crackable' : ''}`}
-                onClick={!cracked ? crackTen : undefined}
+                className={`stick ${needsCrack && !cracked && isFirst && i === tens - 1 ? 'is-crackable' : ''}`}
+                disabled={cargoVerified}
+                onClick={isSub ? tapTen : undefined}
                 aria-label="10"
               />
             ))}
           </div>
-          {!cracked ? (
-            <button type="button" className="bay-btn bay-btn--crack" onClick={crackTen}>
-              💥 {t.crackBtn}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`bay-btn ${onesDone && !tensDone ? 'is-pulse' : ''}`}
-              disabled={tensDone}
-              onClick={doTens}
-            >
-              {tensDone ? '✓' : `${c.op} ${c.bTens * 10}`}
-            </button>
-          )}
+          {!cargoVerified ? (
+            <div className="bay-controls">
+              <button type="button" className="bay-btn" onClick={tapTen}>
+                {isSub ? '− 10' : '+ 10'}
+              </button>
+              {isSub && needsCrack ? (
+                <button
+                  type="button"
+                  className={`bay-btn bay-btn--crack ${!cracked && isFirst ? 'is-pulse' : ''}`}
+                  disabled={tens <= 0 || ones > 12}
+                  onClick={crackTen}
+                >
+                  💥 {t.crackBtn}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
-        {/* Ones Bay — Guided FIRST once cracked! */}
-        <div className={`cargo-bay ${cracked && !onesDone ? 'is-guided' : ''}`}>
+        {/* Ones Bay */}
+        <div className={`cargo-bay ${!cargoVerified && (!needsCrack || cracked) && isFirst ? 'is-guided' : ''}`}>
           <div className="cargo-bay-head">
             <span>{t.onesBay}</span>
-            <strong>{curOnes}</strong>
+            {isFirst || cargoVerified ? <strong>{ones}</strong> : null}
           </div>
           <div className="cargo-cubes">
-            {Array.from({ length: curOnes }, (_, i) => (
-              <span key={i} className={`dot ${cracked && needsCrack && i >= c.aOnes ? 'dot--fresh' : ''}`} />
+            {Array.from({ length: ones }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                className={`dot ${cracked && i >= c.aOnes ? 'dot--fresh' : ''}`}
+                disabled={cargoVerified}
+                onClick={isSub ? tapOne : undefined}
+                aria-label="1"
+              />
             ))}
           </div>
-          <button
-            type="button"
-            className={`bay-btn ${cracked && !onesDone ? 'is-pulse' : ''}`}
-            disabled={!cracked || onesDone}
-            onClick={doOnes}
-          >
-            {onesDone ? '✓' : `${c.op} ${c.bOnes}`}
-          </button>
+          {!cargoVerified ? (
+            <button
+              type="button"
+              className={`bay-btn ${isFirst && (!needsCrack || cracked) ? 'is-pulse' : ''}`}
+              onClick={tapOne}
+            >
+              {isSub ? '− 1' : '+ 1'}
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {onesDone || tensDone ? (
-        <div className="cargo-running">
-          {onesDone && !tensDone ? (
-            <span>
-              {c.a} {c.op} {c.bOnes} = <b>{curTotal}</b> → {c.op} {c.bTens * 10}
-            </span>
-          ) : tensDone && !onesDone ? (
-            <span>
-              {c.a} {c.op} {c.bTens * 10} = <b>{curTotal}</b> → {c.op} {c.bOnes}
-            </span>
-          ) : (
-            <span>
-              {curTens * 10} + {curOnes} = <b>?</b>
-            </span>
-          )}
+      {!cargoVerified ? (
+        <div className="build-actions">
+          <button type="button" className="btn btn--soft btn--small" onClick={resetCargo}>
+            ↺ {t.cargoUndo}
+          </button>
+          <button type="button" className="btn btn--trick build-launch" onClick={checkCargo}>
+            🚀 {t.checkAnswer}
+          </button>
         </div>
-      ) : null}
-
-      {bothDone ? (
+      ) : (
         <OptionBubbles options={c.options} answer={c.answer} solved={solved} onAttempt={onAttempt} compact />
-      ) : null}
+      )}
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------
-// 6. Friendly Magnet Toy — Magic 9 & Friendly Tens (63 − 19 -> 63 − 20 + 1)
+// 6. Friendly Magnet — Child Chooses Closest Ten, Jumps, Then Picks Boomerang Fix!
 // ---------------------------------------------------------------------------
-function FriendlyMagnetToy({ c, t, solved, onAttempt }) {
-  const [stage, setStage] = useState(0) // 0: snap magnet, 1: easy jump, 2: boomerang pay-back
+function FriendlyMagnetToy({ c, t, isFirst, solved, onAttempt }) {
+  const [stage, setStage] = useState(0) // 0: pick friendly ten, 1: easy jump, 2: choose boomerang adjustment
+  const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
     setStage(0)
+    setFeedback('')
   }, [c.id])
 
-  const snap = () => {
-    sound.powerup()
-    setStage(1)
+  const tenChoices = [...new Set([Math.max(10, c.friendlyB - 10), c.friendlyB, c.friendlyB + 10])].sort(
+    (x, y) => x - y,
+  )
+
+  const pickTen = (ten) => {
+    if (ten === c.friendlyB) {
+      sound.powerup()
+      setFeedback('')
+      setStage(1)
+    } else {
+      sound.wrong()
+      setFeedback(t.magnetWrongTen.replace('{pick}', ten).replace('{b}', c.b))
+    }
+  }
+
+  const fixChoices = [
+    { op: '+', amt: 1 },
+    { op: '−', amt: 1 },
+    { op: '+', amt: 2 },
+    { op: '−', amt: 2 },
+  ]
+
+  const pickFix = (fix) => {
+    if (fix.op === c.adjustOp && fix.amt === c.bump) {
+      onAttempt(true)
+    } else {
+      sound.wrong()
+      if (fix.op !== c.adjustOp) {
+        setFeedback((c.op === '+' ? t.magnetWrongAddDir : t.magnetWrongSubDir).replace('{bump}', c.bump))
+      } else {
+        setFeedback(t.magnetWrongAmount.replace('{b}', c.b).replace('{fb}', c.friendlyB))
+      }
+      onAttempt(false)
+    }
   }
 
   return (
@@ -555,8 +777,7 @@ function FriendlyMagnetToy({ c, t, solved, onAttempt }) {
         ) : (
           <>
             <span className="gold-num">{c.jumpResult}</span>
-            <span className="problem-op">{c.adjustOp}</span>
-            <span className="boomerang-chip">{c.bump}</span>
+            <span className="boomerang-chip">{solved ? `${c.adjustOp}${c.bump}` : '🪃 ?'}</span>
             <span className="problem-eq">=</span>
             <span className="problem-answer">{solved ? c.answer : '?'}</span>
           </>
@@ -564,15 +785,26 @@ function FriendlyMagnetToy({ c, t, solved, onAttempt }) {
       </div>
 
       {stage === 0 ? (
-        <button type="button" className="btn btn--trick" onClick={snap}>
-          🧲 {t.snapFriendlyBtn.replace('{b}', c.b).replace('{fb}', c.friendlyB)}
-        </button>
+        <>
+          <p className="toy-hint">{feedback || t.magnetPickTenQ.replace('{b}', c.b)}</p>
+          <div className="choice-row">
+            {tenChoices.map((ten) => (
+              <button
+                key={ten}
+                type="button"
+                className={`mini-pick ${isFirst && ten === c.friendlyB ? 'is-hint' : ''}`}
+                onClick={() => pickTen(ten)}
+              >
+                🧲 {ten}
+              </button>
+            ))}
+          </div>
+        </>
       ) : stage === 1 ? (
         <>
-          <div className="boomerang-reminder">
-            🪃 {c.adjustOp}
-            {c.bump}
-          </div>
+          <p className="toy-hint">
+            {t.magnetJumpQ.replace('{a}', c.a).replace('{op}', c.op).replace('{fb}', c.friendlyB)}
+          </p>
           <OptionBubbles
             options={c.step1.options}
             answer={c.step1.answer}
@@ -581,6 +813,7 @@ function FriendlyMagnetToy({ c, t, solved, onAttempt }) {
             onAttempt={(ok) => {
               if (ok) {
                 sound.pairHit(1)
+                setFeedback('')
                 setStage(2)
               } else {
                 onAttempt(false)
@@ -591,9 +824,29 @@ function FriendlyMagnetToy({ c, t, solved, onAttempt }) {
       ) : (
         <>
           <p className="toy-hint">
-            {(c.op === '+' ? t.payBackAdd : t.payBackSub).replaceAll('{bump}', c.bump)}
+            {feedback ||
+              t.magnetFixQ
+                .replace('{fb}', c.friendlyB)
+                .replace('{b}', c.b)
+                .replace('{jump}', c.jumpResult)}
           </p>
-          <OptionBubbles options={c.step2.options} answer={c.answer} solved={solved} onAttempt={onAttempt} compact />
+          <div className="choice-row">
+            {fixChoices.map((fix) => {
+              const isRight = fix.op === c.adjustOp && fix.amt === c.bump
+              return (
+                <button
+                  key={`${fix.op}${fix.amt}`}
+                  type="button"
+                  disabled={solved}
+                  className={`mini-pick ${isFirst && isRight ? 'is-hint' : ''} ${solved && isRight ? 'is-right' : ''}`}
+                  onClick={() => pickFix(fix)}
+                >
+                  {fix.op}
+                  {fix.amt}
+                </button>
+              )
+            })}
+          </div>
         </>
       )}
     </div>
@@ -601,20 +854,25 @@ function FriendlyMagnetToy({ c, t, solved, onAttempt }) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Power Arrays Toy — Interactive Skip-Count Rows & Friendly Split!
+// 7. Power Arrays — Child Chooses Where to Slice Rows (or Skip-Counts Rows)!
 // ---------------------------------------------------------------------------
-function ArrayGridToy({ c, t, solved, onAttempt }) {
+function ArrayGridToy({ c, t, isFirst, solved, onAttempt }) {
   const [litRows, setLitRows] = useState(0)
-  const [split, setSplit] = useState(false)
+  const [splitAt, setSplitAt] = useState(null)
 
   useEffect(() => {
     setLitRows(0)
-    setSplit(false)
+    setSplitAt(null)
   }, [c.id])
 
   const tapRow = (r) => {
     sound.pairHit(r % 4)
     setLitRows(r + 1)
+  }
+
+  const cutAt = (rowIndex) => {
+    sound.powerup()
+    setSplitAt((cur) => (cur === rowIndex ? null : rowIndex))
   }
 
   return (
@@ -630,40 +888,44 @@ function ArrayGridToy({ c, t, solved, onAttempt }) {
       <div className="array-grid">
         {Array.from({ length: c.rows }, (_, r) => {
           const isLit = r < litRows
-          const isPart2 = split && r >= c.anchor
+          const isPart2 = splitAt !== null && r >= splitAt
           return (
-            <button
-              key={r}
-              type="button"
-              className={`array-row ${isLit ? 'is-lit' : ''} ${isPart2 ? 'is-part2' : split ? 'is-part1' : ''}`}
-              onClick={() => tapRow(r)}
-            >
-              <span className="array-stars">{c.emoji.repeat(c.cols)}</span>
-              <span className="array-count">{isLit ? (r + 1) * c.cols : `+${c.cols}`}</span>
-            </button>
+            <div key={r} className="array-row-wrap">
+              <button
+                type="button"
+                className={`array-row ${isLit ? 'is-lit' : ''} ${
+                  splitAt !== null ? (isPart2 ? 'is-part2' : 'is-part1') : ''
+                }`}
+                onClick={() => tapRow(r)}
+              >
+                <span className="array-stars">{c.emoji.repeat(c.cols)}</span>
+                <span className="array-count">{isLit ? (r + 1) * c.cols : `+${c.cols}`}</span>
+              </button>
+              {r < c.rows - 1 ? (
+                <button
+                  type="button"
+                  className={`array-cut ${splitAt === r + 1 ? 'is-active' : ''} ${
+                    isFirst && r + 1 === c.anchor && splitAt === null ? 'is-hint' : ''
+                  }`}
+                  onClick={() => cutAt(r + 1)}
+                  aria-label={`split ${r + 1} + ${c.rows - (r + 1)}`}
+                >
+                  ✂️
+                </button>
+              ) : null}
+            </div>
           )
         })}
       </div>
 
-      {c.rows >= 4 && !split ? (
-        <button
-          type="button"
-          className="ghost-btn"
-          onClick={() => {
-            sound.powerup()
-            setSplit(true)
-            setLitRows(c.rows)
-          }}
-        >
-          ✂️ {t.splitArrayBtn.replace('{r1}', c.anchor).replace('{r2}', c.rest).replaceAll('{cols}', c.cols)}
-        </button>
-      ) : (
-        <p className="toy-hint">
-          {split
-            ? `(${c.anchor} × ${c.cols} = ${c.part1}) + (${c.rest} × ${c.cols} = ${c.part2})`
-            : t.tapRows.replace('{cols}', c.cols)}
-        </p>
-      )}
+      <p className="toy-hint">
+        {splitAt !== null
+          ? t.arraySplitLabel
+              .replace('{r1}', splitAt)
+              .replace('{r2}', c.rows - splitAt)
+              .replaceAll('{cols}', c.cols)
+          : t.arrayPrompt}
+      </p>
 
       <OptionBubbles options={c.options} answer={c.answer} solved={solved} onAttempt={onAttempt} compact />
     </div>
@@ -671,22 +933,31 @@ function ArrayGridToy({ c, t, solved, onAttempt }) {
 }
 
 // ---------------------------------------------------------------------------
-// 8. Cookie Share Toy — Deal Space Cookies Equally Across UFO Ships!
+// 8. Cookie Fair Share — Child Chooses Smart Dealing Chunks (+1, +2, +5 each)!
 // ---------------------------------------------------------------------------
-function CookieShareToy({ c, t, solved, onAttempt }) {
-  const [rounds, setRounds] = useState(0)
+function CookieShareToy({ c, t, isFirst, solved, onAttempt }) {
+  const [perShip, setPerShip] = useState(0)
+  const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
-    setRounds(0)
+    setPerShip(0)
+    setFeedback('')
   }, [c.id])
 
-  const left = c.total - rounds * c.ships
+  const left = c.total - perShip * c.ships
   const done = left <= 0
 
-  const dealRound = () => {
+  const dealChunk = (n) => {
     if (done) return
-    sound.pairHit(rounds % 4)
-    setRounds((r) => r + 1)
+    const need = n * c.ships
+    if (need > left) {
+      sound.wrong()
+      setFeedback(t.dealChunkTooBig.replace('{n}', n).replace('{need}', need))
+      return
+    }
+    sound.pairHit(n % 4)
+    setFeedback('')
+    setPerShip((v) => v + n)
   }
 
   return (
@@ -706,18 +977,32 @@ function CookieShareToy({ c, t, solved, onAttempt }) {
 
       <div className="share-ships">
         {Array.from({ length: c.ships }, (_, i) => (
-          <button key={i} type="button" className="share-ship" onClick={dealRound}>
+          <div key={i} className="share-ship">
             <span className="ship-ufo">🛸</span>
-            <span className="ship-cookies">{'🍪'.repeat(rounds)}</span>
-            <strong>{rounds}</strong>
-          </button>
+            <span className="ship-cookies">{'🍪'.repeat(perShip)}</span>
+            {isFirst || done ? <strong>{perShip}</strong> : null}
+          </div>
         ))}
       </div>
 
       {!done ? (
-        <button type="button" className="btn btn--trick" onClick={dealRound}>
-          🍪 {t.dealRoundBtn}
-        </button>
+        <>
+          <p className="toy-hint">
+            {feedback || t.dealPrompt.replace('{total}', c.total).replace('{ships}', c.ships)}
+          </p>
+          <div className="choice-row">
+            {[1, 2, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={`mini-pick ${isFirst && n === 1 ? 'is-hint' : ''}`}
+                onClick={() => dealChunk(n)}
+              >
+                🍪 {t.dealEachBtn.replace('{n}', n)}
+              </button>
+            ))}
+          </div>
+        </>
       ) : (
         <>
           <p className="toy-hint">{t.allDealt}</p>
@@ -728,25 +1013,25 @@ function CookieShareToy({ c, t, solved, onAttempt }) {
   )
 }
 
-function ConcreteToy({ challenge, t, solved, onAttempt }) {
+function ConcreteToy({ challenge, t, isFirst, solved, onAttempt }) {
   switch (challenge.trick) {
     case 'bridge10':
-      return <Bridge10Toy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <Bridge10Toy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     case 'drop10':
-      return <Drop10Toy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <Drop10Toy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     case 'doubles':
-      return <MirrorDoublesToy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <MirrorDoublesToy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     case 'peel':
     case 'crack10':
-      return <CargoPeelToy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <CargoPeelToy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     case 'friendly':
-      return <FriendlyMagnetToy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <FriendlyMagnetToy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     case 'arrays':
-      return <ArrayGridToy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <ArrayGridToy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     case 'share':
-      return <CookieShareToy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <CookieShareToy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
     default:
-      return <Bridge10Toy c={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+      return <Bridge10Toy c={challenge} t={t} isFirst={isFirst} solved={solved} onAttempt={onAttempt} />
   }
 }
 
@@ -847,7 +1132,7 @@ function MasterChallenge({ challenge, t, solved, wandOpen, onToggleWand, onAttem
   if (wandOpen) {
     return (
       <div className="master-unfolded">
-        <ConcreteToy challenge={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+        <ConcreteToy challenge={challenge} t={t} isFirst={false} solved={solved} onAttempt={onAttempt} />
         <button type="button" className="ghost-btn is-open" onClick={onToggleWand}>
           🪄 {t.hideTrickWand}
         </button>
@@ -877,9 +1162,17 @@ function MasterChallenge({ challenge, t, solved, wandOpen, onToggleWand, onAttem
 // ---------------------------------------------------------------------------
 // Unified Challenge Entry Point for PlayScreen
 // ---------------------------------------------------------------------------
-export default function TrickView({ challenge, t, solved, wandOpen, onToggleWand, onAttempt }) {
+export default function TrickView({ challenge, questionIndex = 0, t, solved, wandOpen, onToggleWand, onAttempt }) {
   if (challenge.mode === 'concrete') {
-    return <ConcreteToy challenge={challenge} t={t} solved={solved} onAttempt={onAttempt} />
+    return (
+      <ConcreteToy
+        challenge={challenge}
+        t={t}
+        isFirst={questionIndex === 0}
+        solved={solved}
+        onAttempt={onAttempt}
+      />
+    )
   }
   if (challenge.mode === 'guided') {
     return <GuidedTwoStep challenge={challenge} t={t} solved={solved} onAttempt={onAttempt} />

@@ -2364,6 +2364,140 @@ button:disabled {
   font-weight: 900;
 }
 
+/* Interactive Crystal Slicer, Discovery Picks & Array Cut-Lines */
+.tenframe.is-wobble {
+  animation: shake 0.35s ease;
+}
+
+.slice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.slice-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.slice-gem {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 30% 25%, #fff2c2, #ff9f4d);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.slice-gem.is-tried {
+  transform: translateY(-6px);
+  box-shadow: 0 0 14px var(--sun);
+}
+
+.slice-cut {
+  width: 30px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: transform 0.12s ease, background 0.2s ease;
+}
+
+.slice-cut:active {
+  transform: scale(0.9);
+}
+
+.slice-cut.is-hint {
+  border-color: var(--sun);
+  background: rgba(255, 209, 102, 0.26);
+  box-shadow: 0 0 16px rgba(255, 209, 102, 0.7);
+  animation: bob 1.1s ease-in-out infinite;
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: min(100%, 440px);
+}
+
+.mini-pick {
+  min-width: 76px;
+  min-height: 50px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 900;
+  transition: transform 0.12s ease;
+}
+
+.mini-pick:active {
+  transform: scale(0.94);
+}
+
+.mini-pick.is-hint,
+.mirror-pod.is-hint {
+  border-color: var(--sun);
+  box-shadow: 0 0 20px -2px rgba(255, 209, 102, 0.75);
+}
+
+.mini-pick.is-right {
+  background: var(--mint);
+  color: #122638;
+  border-color: transparent;
+}
+
+.bay-controls {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.array-row-wrap {
+  display: grid;
+  gap: 4px;
+}
+
+.array-cut {
+  height: 22px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.array-cut.is-active {
+  border-color: var(--sun);
+  background: rgba(255, 209, 102, 0.22);
+  color: #fff;
+}
+
+.array-cut.is-hint {
+  border-color: var(--sun);
+  background: rgba(255, 209, 102, 0.18);
+  color: #ffe9a8;
+}
+
 /* --------------------------------------------------------------- responsive */
 @media (max-width: 780px) {
   .play-body {

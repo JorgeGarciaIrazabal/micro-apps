@@ -437,6 +437,7 @@ function PlayScreen({ planet, stepNum, save, t, onSeenDemo, onFinish, onExit, on
               <TrickView
                 key={`${challenge.id}-${index}`}
                 challenge={challenge}
+                questionIndex={index}
                 t={t}
                 solved={solved}
                 wandOpen={wandOpen}
