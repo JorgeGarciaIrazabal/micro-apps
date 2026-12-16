@@ -1,11 +1,14 @@
+import { speak, spokenPrompt, stopReading } from './voice.js'
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChartNoAxesColumn, Check, Lightbulb, Pointer, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import Counter from './Counter.jsx'
 import { Art } from './Cooking.jsx'
 import Panels from './Panels.jsx'
+import { MarketEdges, Stars } from './Market.jsx'
+import { catalog, wallet } from './market.js'
 import { stages, stageFor } from './recipes.js'
 import { check, hint, localDay, praise, roundSize, total } from './data.js'
-import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, speak, storageKey } from './game.js'
+import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, storageKey } from './game.js'
 
 function Header({game, show, toggleSound}) {
   const {index, step, sound} = game
@@ -22,6 +25,9 @@ function Header({game, show, toggleSound}) {
       <Art name="gift"/>
     </button>
     <nav>
+      <button className="shopLink" aria-label="Decorate market" onClick={() => show('decorate')}>
+        Decorate <Stars count={wallet(game).available}/>
+      </button>
       <button className="navButton" onClick={() => show('book')} aria-label="Cookbook"><Art name="book"/><span>Recipes</span></button>
       <button className="navButton" onClick={() => show('stickers')} aria-label="Sticker book"><Art name="star"/><span>Stickers</span></button>
       <button className="navButton" onClick={() => show('progress')} aria-label="Progress"><ChartNoAxesColumn/><span>Progress</span></button>
@@ -38,12 +44,6 @@ function Request({text}) {
   })
 }
 
-function spokenPrompt(order) {
-  if (order.passage) return order.passage + ' ' + order.prompt
-  if (order.instructions) return order.prompt + ' ' + order.instructions
-  return order.word ? `Spell the word ${order.word}. ${order.word}.` : order.prompt
-}
-
 export default function App() {
   const [game, setGame] = useState(loadGame)
   const [panel, setPanel] = useState(null)
@@ -51,6 +51,7 @@ export default function App() {
   const [warning, setWarning] = useState('')
   const {order, step, items, undo, sound, read, index} = game
   const solved = step === 'solved'
+  const wish = catalog.find(entry => entry.id === game.market.wish)
   const matching = choosingEquation(game)
   const question = 'Which equation matches the story?'
   const prompt = solved ? praise(order, items) : order.prompt
@@ -62,6 +63,7 @@ export default function App() {
   useEffect(() => {
     function refresh() {
       if (game.day !== localDay()) {
+        stopReading()
         setGame(prev => newDay(prev))
         setPanel(null)
         setFeedback('')
@@ -93,12 +95,12 @@ export default function App() {
     listen(feedback ? request + ' ' + feedback : request, !solved && order.skill === 'read')
   }
   function toggleSound() {
-    window.speechSynthesis?.cancel()
+    stopReading()
     if (!sound) chime([500, 750])
     setGame({...game, sound:!sound, read:false})
   }
   function show(name) {
-    window.speechSynthesis?.cancel()
+    stopReading()
     setPanel(name)
   }
   function change(updated, revert = false) {
@@ -127,7 +129,13 @@ export default function App() {
     const problem = check(order, items)
     if (problem) return help(problem, false)
     if (sound) chime([523, 659, 784, 1047])
-    if (read) say(praise(order, items).replaceAll('−', 'minus').replaceAll('+', 'plus').replaceAll('=', 'equals'))
+    if (read) {
+      // Keep automatic celebrations short. Read aloud still gives the full solution.
+      if (order.equation) say('You got it!')
+      else if (order.skill === 'spell') say('My sign is ready!')
+      else if (order.skill === 'read') say('Great reading!')
+      else say(praise(order, items))
+    }
     setGame(complete(game))
     setFeedback('')
   }
@@ -135,7 +143,7 @@ export default function App() {
     const updated = advance(game, typeof recipe === 'string' ? recipe : undefined)
     setGame(updated)
     setPanel(null)
-    window.speechSynthesis?.cancel()
+    stopReading()
     if (read && updated.step === 'play') {
       say(updated.order.skill === 'read' ? updated.order.action : spokenPrompt(updated.order) + (choosingEquation(updated) ? ' ' + question : ''))
     }
@@ -144,7 +152,8 @@ export default function App() {
 
   return <main className={solved ? 'success' : ''}>
     <Header game={game} show={show} toggleSound={toggleSound}/>
-    <section className={'scene stage' + stageFor(index)}>
+    <section className={'scene stage' + stageFor(index) + (game.market.night ? ' night' : '')}>
+      <MarketEdges market={game.market} show={show}/>
       <div className="customer" key={index}>
         <Art name={order.friend} className="animal"/>
         <div className="bubble">
@@ -160,7 +169,10 @@ export default function App() {
       </div>
       <footer>
         {solved ? <>
-          <div className="won"><Art name="star"/>{index < roundSize ? '+6¢ · ' + game.trip.cash + '¢ saved' : 'Star earned!'}</div>
+          <button className="won" onClick={() => show('decorate')}><Art name="star"/>+1{index < roundSize ? ' · ' + game.trip.cash + '¢ saved' : ' · Decorate'}</button>
+          {wish && <button className="goalProgress" onClick={() => show('decorate')}>
+            <Art name={wish.id}/>{wish.name} · {wallet(game).available >= wish.price ? 'Ready!' : (wish.price-wallet(game).available) + ' stars to go'}
+          </button>}
           <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= total ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
         </> : <>
           <div className="tools">
@@ -182,7 +194,7 @@ export default function App() {
       {Array.from({length:32}, (_, i) => <i key={i} style={{left: i * 3.2 + '%', animationDelay:(i % 7) * 0.08 + 's'}}/>)}
     </div>}
     {(panel || step === 'break' || step === 'reward') &&
-      <Panels game={game} panel={panel} close={() => show(null)} show={show} next={next} listen={listen}
+      <Panels game={game} setGame={setGame} panel={panel} close={() => show(null)} show={show} next={next} listen={listen}
         setMode={mode => setGame(changeMode(game, mode))}
         pick={recipe => setGame({...game, trip:{...game.trip, recipe}})}
         pin={i => setGame({...game, pin: game.pin === i ? null : i})}/>}

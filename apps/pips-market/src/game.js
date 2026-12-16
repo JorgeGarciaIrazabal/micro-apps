@@ -1,4 +1,5 @@
 import { journey, recipeOrder, updateJourney } from './recipes.js'
+import { newMarket } from './market.js'
 import { localDay, makeOrder, practiceSize, total, roundSize } from './data.js'
 
 export const storageKey = 'pips-market-v1'
@@ -28,6 +29,7 @@ export function changeMode(game, mode) {
 export function newDay(previous, day = localDay()) {
   return startOrder({
     day, results: previous?.results ?? [], sound: previous?.sound ?? true,
+    market: { ...(previous?.market ?? newMarket()), today:0 },
     mode: previous?.mode ?? 'Stretch',
     read: previous?.read ?? false, pin: previous?.pin ?? null,
   }, 0)
@@ -38,6 +40,7 @@ export function loadGame() {
     const saved = JSON.parse(localStorage.getItem(storageKey))
     if (saved?.order && Array.isArray(saved.results)) {
       if (saved.day !== localDay()) return newDay(saved)
+      saved.market ??= newMarket()
       if (!saved.trip) {
         saved.trip = journey(saved.results, saved.index + (saved.step === 'play' ? 0 : 1))
         return changeMode(saved, saved.mode ?? 'Stretch')
@@ -49,7 +52,7 @@ export function loadGame() {
 }
 
 export function complete(game) {
-  if (choosingEquation(game)) return game
+  if (game.step !== 'play' || choosingEquation(game)) return game
   const { order, day, index, tries, helped } = game
   const result = {
     dish: order.dish, day, skill: order.skill, level: order.level, clean: !tries && !helped, equationClean: game.equationClean,
@@ -88,17 +91,4 @@ export function chime(notes) {
       oscillator.stop(time + 0.33)
     })
   } catch { /* Audio is optional. */ }
-}
-
-export function speak(text, onError, onStart) {
-  if (!window.speechSynthesis) return onError()
-  speechSynthesis.cancel()
-  const voice = new SpeechSynthesisUtterance(text)
-  voice.lang = 'en-US'
-  voice.rate = 0.85
-  if (onStart) voice.onstart = onStart
-  voice.onerror = e => {
-    if (!['canceled', 'interrupted'].includes(e.error)) onError()
-  }
-  speechSynthesis.speak(voice)
 }

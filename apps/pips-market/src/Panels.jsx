@@ -1,6 +1,8 @@
 import { useRef, useEffect } from 'react'
 import { ArrowRight, Check, X, LockKeyhole, Volume2 } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
+import Market, { Stars } from './Market.jsx'
+import { wallet } from './market.js'
 import { recipeFor, stages, recipes, servings, unlocked } from './recipes.js'
 import { skills, stickers, roundSize, practiceSize, total, levelFor, breaks } from './data.js'
 
@@ -20,6 +22,7 @@ function Progress({game, setMode}) {
         </div>)}
     </div>
     <p className="fine">Earn 30¢ at the stall, shop for ingredients and cook a dish. The picnic is your five-order challenge.</p>
+    <p className="fine">Star Mail · {game.market.today} of 3 delivered today. Bonus puzzles earn stars separately from order scores.</p>
     <h3>Difficulty</h3>
     <div className="modes">
       {['Practice', 'Stretch', 'Expert'].map(mode =>
@@ -73,11 +76,11 @@ function Album({game, earned, pin}) {
         </button>
       })}
     </div>
-    <p>{earned} earned · {game.results.length} stars</p>
+    <p>{earned} stickers · {wallet(game).earned} stars earned</p>
   </>
 }
 
-export default function Panels({game, panel, close, show, pin, next, listen, setMode, pick}) {
+export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick}) {
   const dialog = useRef(null)
   const {step, index, day, results} = game
   const mode = panel || step
@@ -98,6 +101,7 @@ export default function Panels({game, panel, close, show, pin, next, listen, set
     onClick={e => {if (e.target === dialog.current && panel) close()}}>
     <div className="sheet" id="panel">
       {panel && <button className="close" aria-label="Close" onClick={close}><X/></button>}
+      {mode === 'decorate' && <Market game={game} setGame={setGame}/>}
       {mode === 'progress' && <Progress game={game} setMode={setMode}/>}
       {mode === 'book' && <Cookbook game={game} pick={index < roundSize ? pick : null}/>}
       {mode === 'stickers' && <Album game={game} earned={earned} pin={pin}/>}
@@ -121,6 +125,7 @@ export default function Panels({game, panel, close, show, pin, next, listen, set
         {newDish && <p className="unlock"><Art name={newDish.id}/>New recipe unlocked! {newDish.name}</p>}
         <p className="score"><Check/> All 5 served · {lastRound.filter(r => r.clean).length} on your first try without hints</p>
         <button className="green" onClick={() => show('stickers')}>Sticker book <ArrowRight/></button>
+        <button className="shopLink" onClick={() => show('decorate')}>Decorate <Stars count={wallet(game).available}/></button>
         <button className="soft" onClick={() => show('progress')}>See progress</button>
         <p>All done for today. See you tomorrow!</p>
         <button className="extra" onClick={() => show('again')}>Cook again · 5 orders</button>

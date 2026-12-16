@@ -1,0 +1,282 @@
+/* The same decorations frame the stall while an order is being filled. */
+header:has(.shopLink) { padding-inline:2.4vw }
+header:has(.shopLink) .meter { position:static; translate:none }
+header:has(.shopLink) .track { width:10vw }
+header:has(.shopLink) nav { gap:1.25vw }
+.starCount, .shopLink, .goalProgress, .wishLink, .mailLink, .postTrail, .nightToggle, .eggBanner, .itemTools,
+.itemTools button, .itemHeading, .itemHeading button, .mailTools, .mailTools button, .studioHead, .selection>strong, .letterHeading {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.38em;
+}
+.starCount { display:inline-flex; gap:.15em; white-space:nowrap; font-weight:600 }
+.starCount img { height:1.4em }
+.shopLink {
+  border-radius:2em;
+  color:#6f3d1c;
+  padding:.45em .7em;
+  font-size:clamp(16px,1.42vw,24px);
+  font-weight:600;
+  background:#ffedb9;
+  box-shadow:0 3px #f1cd79;
+}
+.sheet .shopLink { margin:auto }
+.shopLink .starCount img { height:1.5em }
+.goalProgress { font-size:.92em; font-weight:600; color:#623213 }
+.goalProgress img { height:2.3em }
+.edgeDecor {
+  position:absolute; bottom:0; width:min(13vw,48cqh);
+  max-height:48cqh; z-index:1;
+  filter:drop-shadow(0 4px 4px #48250755);
+}
+.edgeDecor img { height:100%; width:100%; max-height:48cqh; object-position:bottom }
+.edge0 { left:1.75% }
+.edge1 { right:1.75% }
+.scene .customer { position:relative; z-index:2; pointer-events:none }
+.customer .voice { pointer-events:auto }
+.scene .pin { z-index:3 }
+.scene.night::before, .diorama.night::before {
+  content:'';
+  position:absolute; inset:0;
+  background:linear-gradient(175deg,#17225cab,#752c9730 56%,#2f285765);
+  pointer-events:none
+}
+.lights { pointer-events:none; position:absolute; inset:0; overflow:hidden }
+.lights i {
+  position:absolute;
+  width:clamp(3px,.45vw,8px); aspect-ratio:1; border-radius:50%;
+  background:#fff7a9; box-shadow:0 0 5px 2px #ffdb63,0 0 12px 4px #fff397;
+  animation:floatLight 3.9s ease-in-out infinite alternate;
+}
+.lights i:nth-child(3n) { background:#e8ffed; box-shadow:0 0 8px 3px #8ef7e2; animation-duration:2.7s }
+@keyframes floatLight { from { opacity:.22; transform:translate(0,0) scale(.7) } to { opacity:1; transform:translate(14px,-22px) } }
+
+dialog.decorate {
+  width:min(1160px,96vw);
+  max-width:96vw;
+  max-height:94dvh;
+  font-size:clamp(16px,1.6vw,21px);
+  background:#fffaf0;
+}
+.decorate .sheet { padding:0; user-select:none }
+.decorate .close { z-index:4; top:1em; right:1em }
+.studio { padding:0 1.05em 1.05em }
+.studioHead { min-height:3.6em; gap:.8em; padding-right:2.9em }
+.studioHead h2 { font-size:1.56em }
+.studioHead>.starCount { background:#ffedb9; padding:.23em .6em; border-radius:2em; font-size:1.05em }
+.mailLink { margin-left:auto; background:#eae4ff; border-radius:2em; color:#5e407f; padding:.28em .7em; font-weight:600 }
+.mailLink img { height:1.8em; rotate:-9deg }
+.studioBody { display:grid; grid-template-columns:1.53fr 1fr; gap:1em }
+.workshop, .catalog { min-width:0; display:flex; flex-direction:column; gap:.7em }
+.diorama {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  aspect-ratio:2;
+  background:url('/art/booth.webp') center/100% 100%;
+  border-radius:1.05em;
+  box-shadow:0 4px 0 #e4ce9c;
+  touch-action:none;
+}
+.diorama.night::before {
+  background:radial-gradient(ellipse at 50% 52%,#ffb94738 4%,#27256099 57%,#1b174fc4);
+}
+.diorama.night::after {
+  content:''; pointer-events:none; position:absolute; inset:0;
+  background:radial-gradient(ellipse at 50% 48%, #ffb12d59 3%,transparent 30%);
+}
+.prop {
+  position:absolute;
+  aspect-ratio:1;
+  translate:-50% -50%;
+  touch-action:none;
+  cursor:grab;
+  border-radius:50%;
+  transition:width .16s;
+}
+.prop:active { cursor:grabbing }
+.prop img { height:100%; width:100%; filter:drop-shadow(1px 4px 2px #4223104d); animation:pop .25s }
+.prop.picked { outline:2px dashed #fffdf0; background:#fffdca44; box-shadow:0 0 0 3px #90501f47 }
+.diorama button.prop:hover, .diorama button.prop:active { transform:none }
+.prop-nest img, .prop-puppy img, .prop-panda img, .prop-kitten img { animation:petHello 4s ease-in-out infinite; transform-origin:50% 92% }
+.prop-balloons img, .prop-mooncat img, .prop-dragon img { animation:soar 2.7s ease-in-out infinite }
+.prop.enchanted img { filter:drop-shadow(0 0 7px #ffeca6) drop-shadow(0 4px 2px #48220b47) }
+.prop.enchanted::before,.prop.enchanted::after { content:'✦'; position:absolute; color:#fffcaa; font-size:1.45em; text-shadow:0 0 7px #fff358; animation:twinkle 1.9s infinite }
+.prop.enchanted::before { left:1%; top:24% }
+.prop.enchanted::after { right:8%; top:-1%; animation-delay:-.8s }
+@keyframes twinkle { 50% { opacity:.25; transform:scale(.3) rotate(90deg) } }
+@keyframes petHello { 35%,60% {transform:none} 47% {transform:rotate(-6deg) scale(1.04)} }
+@keyframes soar { 50% {transform:translateY(-6%) rotate(3deg)} }
+.nightToggle,.previewBadge { position:absolute; top:.6em; z-index:110; padding:.43em .65em; background:var(--paper); border-radius:1.5em; box-shadow:var(--shadow); font-size:.82em }
+.nightToggle { left:.6em }
+.previewBadge { right:.6em; pointer-events:none; color:#744218 }
+.selection { display:grid; align-content:center; gap:.5em; flex:1; min-height:7.4em; color:#653c25 }
+.selection small { font-size:.84em; color:#7d6149 }
+.selection>strong svg { color:var(--teal) }
+.itemHeading { position:relative; min-height:1.7em }
+.itemHeading>button { border-radius:50%; width:1.85em; height:1.85em; font-size:.9em; background:#f7e8d2 }
+.itemHeading .clearPick { position:absolute; right:0 }
+.itemHeading button[aria-pressed] { color:#c84f67; background:#ffe0df }
+.itemHeading button[aria-pressed=true] svg,.wishLink svg,.wares button>svg { fill:#e4637a; color:#bb3653 }
+.itemTools { gap:.65em }
+.itemTools>button { border-radius:2em; min-height:2.25em; font-size:1em; font-weight:600 }
+.itemTools>button:not(.green) { color:var(--teal); background:#dff2e5; box-shadow:0 3px 0 #abd7c8; padding:.36em .97em }
+.itemTools>button[aria-label] { width:2.3em; padding:0 }
+.itemTools>button:disabled { opacity:.46 }
+.itemTools button.green { margin:0; padding:.25em .9em }
+.itemTools button.need { background:#fff1b8; color:#854615; box-shadow:0 3px 0 #f5cd72 }
+.need img { height:1.4em }
+.wishLink { color:#9f3555; font-weight:600; font-size:.94em; padding:.3em }
+.catalog .modes { background:#f3e5d1 }
+.wares { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.53em; flex:1 }
+.wares button {
+  border-radius:1em;
+  border:2px solid #f4e1bd;
+  position:relative;
+  font-size:.82em;
+  background:linear-gradient(#fffaf0,#fff1d7);
+  padding:.4em .1em;
+  display:flex; flex-direction:column; gap:.1em;
+  align-items:center; justify-content:center;
+  line-height:1.15;
+}
+.wares button[aria-pressed=true] { border-color:#37987c; background:#e5f7de; box-shadow:inset 0 0 0 1px #37987c }
+.wares button>img { height:clamp(62px, min(10vh, 7vw), 100px); margin-bottom:.18em }
+.wares .starCount { color:#874513; margin-top:.12em }
+.wares button>svg { position:absolute; top:.4em; right:.38em; width:1em }
+.wares small { display:flex; align-items:center; justify-content:center; gap:.22em; color:var(--teal); font-size:.91em; min-height:1.6em }
+.eggBanner { background:#eee8ff; color:#543572; border-radius:1em; font-size:.92em; font-weight:600; gap:.65em; padding:.36em .65em; justify-content:space-between; text-align:left }
+.eggBanner small { display:block; font-weight:450; margin-top:.16em }
+.eggBanner>img { height:3.1em }
+.eggBanner>img:last-child { height:2.3em }
+.post { display:grid; grid-template-columns: 1fr 1.5fr; align-items:stretch; gap:1em; padding:.4em 0 }
+.postPicture,.postCard { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:1.4em; border-radius:1em }
+.postPicture { background:linear-gradient(#e3e0ff,#ffedcf); color:#503566 }
+.postPicture>img { height:min(25vh,210px); filter:drop-shadow(0 7px 5px #60407432); animation:petHello 3s infinite }
+.postPicture>img.hatching { animation:hatching 1s ease-out }
+@keyframes hatching { 0% { transform:scale(.3) rotate(-10deg) } 50% { transform:translateY(-14%) scale(1.12) } }
+.post .postPicture h3,.postCard h3 { margin:.5em 0; font-size:1.32em }
+.post .postPicture p { font-size:.93em; max-width:22em }
+.postTrail img { height:1.6em }
+.emptyStar { filter:grayscale(1); opacity:.45 }
+.postCard { background:#fff2d1; border:2px dashed #daa85f; font-size:1.1em }
+.postCard>img { height:4.5em }
+.postCard strong { color:#2f795a }
+.letterHeading { font-size:.9em; color:var(--teal); justify-content:space-between; width:100% }
+.postChoices,.mailTools { display:flex; flex-wrap:wrap; gap:.6em; justify-content:center }
+.postChoices button { background:white; font-size:1.1em; color:#573723; border-radius:.62em; box-shadow:var(--shadow); min-width:3em; padding:.5em .8em }
+.post .mailFeedback { min-height:1.5em; font-size:.85em; color:#84451b }
+.mailTools button { padding:.5em .7em; border-radius:2em; background:#fffdf2; font-size:.83em }
+
+@media (max-width:1150px) {
+  header:has(.shopLink) .navButton span { display:none }
+  .edgeDecor { width:min(11vw,42cqh) }
+}
+@media (max-width:900px) {
+  .studioBody { grid-template-columns:1.35fr 1fr }
+  .wares { gap:.35em }
+  .wares button { font-size:.77em }
+  .wares button>img { height:6.7vw }
+  .eggBanner { font-size:.82em }
+  .eggBanner>img:last-child { display:none }
+  header:has(.shopLink) .track { width:8vw }
+  header:has(.shopLink) .meter { font-size:15px }
+  header:has(.shopLink) .meter span { white-space:nowrap }
+  header:has(.shopLink) nav { gap:.4em }
+  header:has(.shopLink) .navButton { width:34px }
+}
+@media (max-width:740px), (max-aspect-ratio: 4/5) {
+  dialog.decorate { width: min(96vw,620px); max-height:96dvh; border-radius:22px }
+  .studio { padding:0 .7em .75em }
+  .studioHead { min-height:3.4em; gap:.48em; padding-right:2.55em }
+  .studioHead h2 { font-size:1.25em }
+  .studioHead>.starCount { font-size:.95em; padding:.22em .45em }
+  .mailLink { font-size:.91em; padding:.4em .65em }
+  .mailLink img { height:1.5em }
+  .decorate .close { top:.76em; right:.6em }
+  .studioBody,.post { display:flex; flex-direction:column; gap:.52em }
+  .catalog,.workshop { gap:.4em }
+  .selection { min-height:5em; gap:.35em; font-size:.94em; padding:.22em 0 }
+  .selection:has(.itemHeading) { min-height:7.35em }
+  .selection small { font-size:.88em }
+  .wares { gap:.4em }
+  .wares button { font-size:.81em }
+  .wares button>img { height:clamp(47px,7.3vh,85px) }
+  .eggBanner { font-size:.92em; justify-content:center }
+  .eggBanner>img:last-child { display:block }
+  .postPicture,.postCard { padding:.75em }
+  .postPicture>img { height:min(16dvh,108px) }
+  .post .postPicture h3 { margin:.18em 0 }
+  .post .postPicture p { margin:.28em 0 }
+  .postCard>img { height:3em }
+}
+@media (max-width:700px) and (orientation:portrait) {
+  header:has(.shopLink) .meter { position:absolute; left:4vw; width:50vw; justify-content:start; bottom:4px; font-size:15px }
+  header:has(.shopLink) .track { width:21vw }
+  header:has(.shopLink) .shopLink { position:absolute; right:3vw; bottom:7px; font-size:15px; padding:.22em .75em }
+}
+@media (max-aspect-ratio:1/1) {
+  .scene .edgeDecor:not(.featured) { display:none }
+  .scene .featured { width:min(13.5vw,22cqh); left:auto; right:15%; bottom:0 }
+  .goalProgress { position:absolute; left:50%; translate:-50% 0; bottom:16.5%; white-space:nowrap; font-size:.85em }
+  .goalProgress img { height:1.8em }
+}
+@media (max-width:370px) {
+  .studioHead h2 { font-size:1.08em }
+  .studioHead { gap:.26em }
+  .studioHead>.starCount,.mailLink { font-size:.82em }
+  .studio { padding-inline:.45em }
+  .selection { font-size:.88em }
+  .wares button { font-size:.75em }
+  header:has(.shopLink) nav { gap:0 }
+  header:has(.shopLink) .navButton { min-width:31px; width:31px }
+  header:has(.shopLink) .meter { font-size:14px }
+  header:has(.shopLink) .track { width:18vw }
+}
+@media (orientation:landscape) and (max-width:760px) {
+  header:has(.shopLink) .meter { width:auto; font-size:14px }
+  header:has(.shopLink) nav { gap:0 }
+  header:has(.shopLink) .shopLink { font-size:14px; padding:.2em .5em }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .studio { padding-bottom:.5em }
+  .studio .studioHead { min-height:3.1em }
+  .studio .workshop { gap:.35em }
+  .workshop .selection { gap:.32em }
+  .studio .catalog { gap:.4em }
+  .studio .diorama { width:min(100%, 106dvh); margin:auto }
+  .studioBody { display:grid; grid-template-columns:1.27fr 1fr }
+  .post { display:grid; grid-template-columns:1fr 1.6fr }
+  .studio { font-size:14px }
+  .wares button>img { height:10dvh }
+  .postPicture>img { height:20dvh }
+  .postCard { padding:.6em }
+  .post .mailFeedback { margin:.4em 0 }
+  .selection { font-size:.92em }
+}
+@media (prefers-reduced-motion:reduce) {
+  .decorate *, .decorate *::after, .decorate *::before, .lights i { animation:none!important }
+}
+
+.spellBurst { position:absolute; z-index:108; pointer-events:none }
+.spellBurst i {
+  position:absolute;
+  translate:-50% -50%;
+  font-size:clamp(15px,2.2vw,31px);
+  font-style:normal;
+  text-shadow:0 0 5px white, 0 2px 3px #72433899;
+  animation:cast 1.15s ease-out both;
+}
+@keyframes cast {
+  0% { transform:scale(.2) }
+  65% { opacity:1 }
+  100% { opacity:0; transform:rotate(var(--angle)) translateX(var(--reach)) rotate(calc(-1 * var(--angle))) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .spellBurst { display:none }
+}
+@media (max-width:370px) and (max-height:700px) {
+  .wares button>img { height:41px }
+  .studio .selection { min-height:4.5em }
+}
