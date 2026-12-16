@@ -1,15 +1,16 @@
+import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { check, makeOrder, levelFor, skills, total, practiceSize, localDay } from '../src/data.js'
-import { newDay, complete, advance } from '../src/game.js'
+import { newDay, complete, advance, matchEquation, choosingEquation, changeMode } from '../src/game.js'
 import { spelling, wordOrder, picture } from '../src/words.js'
 
 const copies = (n, item) => Array(n).fill(item)
 
 function solve(o) {
   switch (o.skill) {
-    case 'pack': return o.target ? [...copies(o.target - 1, o.x), o.y] : [...copies(o.n, o.x), ...copies(o.m, o.y)]
-    case 'share': return Array.from({length: o.target - o.reserve}, (_, i) => i % o.plates)
+    case 'pack': return o.z ? [...copies(o.n, o.x), ...copies(o.m, o.y), ...copies(o.extra, o.z)] : o.target ? [...copies(o.target - 1, o.x), o.y] : [...copies(o.n, o.x), ...copies(o.m, o.y)]
+    case 'share': return o.counts ? o.counts.flatMap((n, i) => copies(n, i)) : Array.from({length: o.target - o.reserve}, (_, i) => i % o.plates)
     case 'finish': return o.initial.length > o.target
       ? o.initial.slice(0, o.target) : [...o.initial, ...copies(o.target - o.initial.length, o.y)]
     case 'pattern': {
@@ -40,12 +41,23 @@ function solve(o) {
   }
 }
 
-test('daily orders have reachable solutions at all four levels', () => {
-  for (const wins of [0, 2, 3, 6]) {
+test('daily orders have reachable solutions at all six levels', () => {
+  for (const [mode,wins] of [['Practice',0], ['Practice',2], ['Practice',3], ['Practice',6], ['Stretch',0], ['Expert',6]]) {
     const history = Object.keys(skills).flatMap(skill => copies(wins || 2, {skill, clean:wins > 0}))
     for (let day = 1; day <= 31; day++) {
       for (let i = 0; i < total; i++) {
-        const order = makeOrder(localDay(new Date(2026, 0, day)), i, history)
+        const order = makeOrder(localDay(new Date(2026, 0, day)), i, history, mode)
+        if (order.equation) {
+          const {choices, answer} = order.equation
+          assert.equal(new Set(choices).size, 3)
+          assert.ok(choices.includes(answer))
+          for (const choice of choices) {
+            const [a, sign, b, op, c] = choice.split(' ')
+            const value = +a + (sign === '+' ? +b : -b) + (op === '+' ? +c : -c)
+            assert.equal(value === order.target, choice === answer, order.prompt)
+            assert.ok(value >= 0)
+          }
+        }
         const solution = solve(order)
         assert.ok(check(order, order.initial))
         assert.equal(check(order, solution), '', order.prompt)
@@ -81,6 +93,7 @@ test('different valid strategies work and wrong totals or imbalances are caught'
 test('one daily challenge, distinct help records, bonus play and a fresh local day', () => {
   let game = newDay(null, '2026-02-28')
   for (let i=0; i<25; i++) {
+    if (choosingEquation(game)) game = matchEquation({...game, items:[game.order.equation.answer]})
     game = complete({...game, tries: i===15 ? 1 : 0, helped: i===19})
     assert.equal(game.results.length, i+1)
     game = advance(game)
@@ -106,12 +119,12 @@ test('one daily challenge, distinct help records, bonus play and a fresh local d
 
 test('levels respond to recent independent solves in each skill', () => {
   const rows = copies(6, {skill:'pay',clean:true})
-  assert.equal(levelFor(rows, 'pack'), 2)
-  assert.equal(levelFor(rows, 'read'), 1)
-  assert.equal(levelFor(rows, 'pay'), 4)
-  assert.equal(levelFor([...rows, ...copies(2,{skill:'pay',clean:false})], 'pay'), 3)
-  assert.equal(levelFor([...rows, ...copies(4,{skill:'pay',clean:false})], 'pay'), 2)
-  assert.equal(levelFor([...rows, ...copies(5,{skill:'pay',clean:false})], 'pay'), 1)
+  assert.equal(levelFor(rows, 'pack'), 5)
+  assert.equal(levelFor(rows, 'read'), 5)
+  assert.equal(levelFor(rows, 'pay'), 6)
+  assert.equal(levelFor([...rows, ...copies(2,{skill:'pay',clean:false})], 'pay'), 5)
+  assert.equal(levelFor([...rows, ...copies(4,{skill:'pay',clean:false})], 'pay', 'Practice'), 2)
+  assert.equal(levelFor([...rows, ...copies(5,{skill:'pay',clean:false})], 'pay', 'Practice'), 1)
 })
 
 test('returning players can finish an old sharing order and keep their stickers', () => {
@@ -131,8 +144,8 @@ test('word rounds support repeated letters, corrections and independent picture 
   const rand = limit => Math.floor(limit / 2)
   const words = new Set()
   const notes = new Set()
-  for (let level = 1; level <= 4; level++) {
-    for (let visit = 0; visit < 8; visit++) {
+  for (let level = 1; level <= 6; level++) {
+    for (let visit = 0; visit < 12; visit++) {
       const sign = wordOrder({skill:'spell', level}, visit, rand)
       words.add(sign.word)
       const solution = solve(sign)
@@ -147,5 +160,94 @@ test('word rounds support repeated letters, corrections and independent picture 
     }
   }
   assert.ok(words.size >= 15)
-  assert.equal(notes.size, 24)
+  assert.equal(notes.size, 48)
+})
+
+test('matching the equation is required, saved separately and never awards a second star', () => {
+  const start = newDay(null, '2026-12-15')
+  const {answer, choices} = start.order.equation
+  const wrong = {...start, items:[choices.find(c => c !== answer)]}
+  assert.equal(matchEquation(wrong), wrong)
+  assert.equal(complete(wrong), wrong)
+  const matched = matchEquation({...start, items:[answer]})
+  assert.deepEqual(matched.items, [])
+  assert.equal(matched.results.length, 0)
+  const resumed = JSON.parse(JSON.stringify(matched))
+  assert.ok(!choosingEquation(resumed))
+  const done = complete({...resumed, tries:1, items:solve(resumed.order)})
+  assert.equal(done.results.length, 1)
+  assert.equal(done.results[0].equationClean, true)
+  assert.equal(done.results[0].clean, false)
+  assert.equal(matchEquation({...start, helped:true, items:[answer]}).equationClean, false)
+})
+
+test('difficulty sticks between days, preserves active orders and gives a mixed challenge', () => {
+  const start = newDay(null, '2026-12-15')
+  const active = changeMode({...start, tries:1}, 'Expert')
+  assert.equal(active.order, start.order)
+  const tomorrow = newDay(active, '2026-12-16')
+  assert.equal(tomorrow.mode, 'Expert')
+  assert.equal(tomorrow.order.level, 6)
+  assert.equal(changeMode(tomorrow, 'Practice').order.level, 2)
+  for (let d = 1; d <= 31; d++) {
+    const day = localDay(new Date(2026, 0, d))
+    const orders = Array.from({length:total}, (_, i) => makeOrder(day,i,[]))
+    assert.ok(orders.every(o => o.level === 5))
+    assert.ok(orders.filter(o => o.equation).length >= 4)
+    assert.ok(orders.slice(practiceSize).some(o => o.equation))
+    assert.equal(orders.filter(o => o.passage).length, 3)
+  }
+})
+
+test('all six recipe trips are affordable, survive a reload and unlock the next dish', () => {
+  for (const mode of ['Practice','Stretch','Expert']) {
+    let game = changeMode(newDay(null, '2026-12-15'), mode)
+    for (const recipe of recipes) {
+      assert.ok(unlocked(game.results) > recipes.indexOf(recipe))
+      game = advance({...game, step:'reward', index:19 + 5 * recipes.indexOf(recipe)}, recipe.id)
+      assert.equal(game.trip.cash, 30)
+      const shop = game.order
+      assert.equal(shop.skill, 'shop')
+      assert.equal(shop.recipe.id, recipe.id)
+      const ingredients = shop.recipe.parts.flatMap((id, i) =>
+        copies(shop.recipe.units[i] * shop.batches - (i === 2 ? shop.pantry : 0), id))
+      assert.ok(check(shop, ingredients.slice(1)))
+      assert.equal(check(shop, ingredients), '')
+      const cost = ingredients.reduce((n, id) => n + shop.prices[recipe.parts.indexOf(id)], 0)
+      assert.ok(cost <= game.trip.cash)
+      game = advance(complete({...game,items:ingredients}))
+      game = JSON.parse(JSON.stringify(game))
+      const bill = game.order
+      assert.equal(bill.price, cost)
+      assert.equal(bill.target, bill.paid - cost + bill.coupon)
+      assert.ok(bill.target <= 14 && bill.target > 0)
+      if (bill.equation) game = matchEquation({...game,items:[bill.equation.answer]})
+      const coins = solve(bill)
+      assert.equal(check(bill, coins),'')
+      game = advance(complete({...game,items:coins}))
+      assert.equal(game.trip.cash, 30 - cost + bill.coupon)
+      const mix = game.order
+      assert.equal(mix.skill, 'mix')
+      assert.deepEqual(mix.bag, shop.amounts)
+      assert.equal(new Set(mix.layout).size, 4)
+      assert.ok(check(mix, recipe.parts.slice().reverse()))
+      assert.equal(check(mix, recipe.parts), '')
+      game = advance(complete({...game,items:recipe.parts}))
+      const timer = game.order
+      assert.equal(timer.skill, 'timer')
+      assert.ok(check(timer,[timer.target+1]))
+      assert.ok(timer.target <= 60 && timer.target > 0)
+      assert.equal(check(timer,[timer.target]),'')
+      game = advance(complete({...game,items:[timer.target]}))
+      assert.equal(game.trip.baked,true)
+      assert.equal(game.order.dish,recipe.id)
+      const plates = solve(game.order)
+      assert.equal(check(game.order,plates),'')
+      game = advance(complete({...game,items:plates}))
+      assert.equal(game.step,'reward')
+      assert.equal(game.results.at(-1).dish,recipe.id)
+      assert.equal(game.results.at(-1).reward,true)
+    }
+    assert.equal(unlocked(newDay(game).results), 6)
+  }
 })

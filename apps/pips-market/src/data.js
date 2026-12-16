@@ -1,4 +1,6 @@
+import { cookingCheck } from './recipes.js'
 import { spelling, wordHint, wordOrder } from './words.js'
+import { fruitStory, moneyStory } from './stories.js'
 
 export const fruits = ['apple', 'pear', 'strawberry']
 export const treats = ['cookie', 'donut', 'croissant']
@@ -16,14 +18,17 @@ export const skills = {
   pay: 'Money',
   read: 'Reading clues',
   spell: 'Spelling',
+  shop: 'Scaling recipes',
+  mix: 'Following directions',
+  timer: 'Elapsed time',
 }
 // Keep saved positions, breaks and sticker milestones on the same five-order cycle.
 const rounds = [
-  ['pack', 'spell', 'share', 'read', 'pay'],
-  ['finish', 'pattern', 'read', 'pack', 'share'],
-  ['pay', 'spell', 'finish', 'pattern', 'pack'],
+  ['finish', 'spell', 'share', 'read', 'pay'],
+  ['pack', 'pattern', 'read', 'share', 'finish'],
+  ['pay', 'spell', 'pack', 'pattern', 'pack'],
 ]
-const math = ['pay', 'finish', 'share', 'pattern', 'pack']
+const math = ['pay', 'finish']
 export const roundSize = rounds[0].length
 export const practiceSize = rounds.length * roundSize
 export const total = practiceSize + roundSize
@@ -54,25 +59,30 @@ function randomFrom(seed) {
   }
 }
 
-export function levelFor(results, skill) {
+export function levelFor(results, skill, mode = 'Stretch') {
+  if (mode === 'Expert') return 6
   const recent = results.filter(r => r.skill === skill).slice(-6)
   const independent = recent.filter(r => r.clean).length
+  if (mode === 'Stretch') {
+    if (independent >= 3 && independent >= recent.length - 1) return 6
+    const last = recent.slice(-3)
+    return last.length === 3 && last.every(r => !r.clean && r.level >= 5) ? 4 : 5
+  }
   if (independent >= 5) return 4
   if (independent >= 3) return 3
   if (skill === 'spell' || skill === 'read') return independent >= 2 ? 2 : 1
   return recent.length >= 2 && independent < 2 ? 1 : 2
 }
 
-export function makeOrder(day, index, results) {
+export function makeOrder(day, index, results, mode = 'Stretch') {
   const seed = Number(day.replaceAll('-', ''))
   const round = Math.floor(index / roundSize)
   const visit = index % roundSize
   const rand = randomFrom(seed + 7919 * index)
   const offset = (seed + round) % math.length
-  const sequence = rounds[round] ?? [math[offset], 'read', math[(offset + 1) % math.length],
-    'spell', math[(offset + 2) % math.length]]
+  const sequence = rounds[round] ?? [math[offset], 'read', 'pack', 'spell', 'share']
   const skill = sequence[visit]
-  const level = levelFor(results, skill)
+  const level = levelFor(results, skill, mode)
   const first = results.length === 0 && index === 0
   const a = first ? 0 : rand(3)
   const b = first ? 1 : (a + 1 + rand(2)) % 3
@@ -85,6 +95,16 @@ export function makeOrder(day, index, results) {
   }
   if (skill === 'pack') {
     const action = 'Tap or drag fruit into the basket.'
+    if (level >= 5) {
+      const z = fruits[3 - a - b]
+      const m = 2 + rand(2)
+      const n = level === 6 ? 2 * m : m + 1 + rand(2)
+      const extra = 1 + rand(Math.min(2, 10 - n - m))
+      const clue = level === 6 ? `twice as many ${plural(x)} as ${plural(y)}`
+        : `${n - m} more ${plural(x, n - m)} than ${plural(y)}`
+      return { ...base, x, y, z, n, m, extra, action,
+        prompt: `Pack ${n + m + extra} fruits. Include ${extra} ${plural(z, extra)} and ${clue}.` }
+    }
     if (level === 4) {
       const m = 2 + rand(3)
       const n = m + 1 + rand(2)
@@ -103,6 +123,7 @@ export function makeOrder(day, index, results) {
     return { ...base, x, y, n, m, prompt, action }
   }
   if (skill === 'finish') {
+    if (level >= 5) return fruitStory(base, x, rand, level === 6, (seed + round) % 3)
     const remove = (seed + round) % 2 === 0
     if (level >= 3) {
       const start = remove ? 9 + rand(2) : 2 + rand(2)
@@ -123,6 +144,20 @@ export function makeOrder(day, index, results) {
       action: remove ? 'Tap fruit in the basket to take it out.' : 'Count what’s there first. Then add fruit.' }
   }
   if (skill === 'share') {
+    if (level >= 5) {
+      const food = treats[a]
+      const each = 2 + rand(2)
+      const reserve = level === 5 && each === 3 ? 1 : 1 + rand(2)
+      const extra = level === 6 ? each : 2
+      const plates = level === 6 ? 2 : 3
+      const target = plates * each + extra + reserve
+      const counts = Array(plates).fill(each)
+      counts[0] += extra
+      const rule = level === 6 ? 'Plate 1 gets twice as many as plate 2.' : 'Plates 2 and 3 match. Plate 1 gets 2 more.'
+      return { ...base, food, plates, counts, target, reserve,
+        prompt: `Save ${reserve} on the tray. ${rule}`,
+        action: 'Tap a plate to add one. Tap minus to take one back.' }
+    }
     const plates = level === 1 ? 2 : level === 2 ? 3 : 2 + rand(2)
     const reserve = level === 4 ? 1 + rand(2) : 0
     const each = 2 + rand(level === 1 ? 2 : Math.floor((12 - reserve) / plates) - 1)
@@ -134,6 +169,16 @@ export function makeOrder(day, index, results) {
   }
   if (skill === 'pattern') {
     const c = 3 - a - b
+    if (level >= 5) {
+      const unit = level === 5 ? [x, y, x, fruits[c]] : [x, y, fruits[c], rand(2) ? y : x, x]
+      const prefix = [...unit, ...unit]
+      const gap = rand(unit.length)
+      const next = unit.length + (gap + 2) % unit.length
+      const target = [prefix[gap], prefix[next], unit[0]]
+      prefix[gap] = prefix[next] = null
+      return { ...base, unit, prefix, target, prompt: `My pattern repeats every ${unit.length} fruits. Fix the missing pieces!`,
+        action: 'Fill the gaps from left to right.' }
+    }
     const unit = level === 1 ? [x, y] : level === 2 ? [x, x, y] : rand(2) ? [x, y, fruits[c]] : [x, y, y, x]
     const prefix = [...unit, ...unit]
     if (level === 4) {
@@ -148,6 +193,7 @@ export function makeOrder(day, index, results) {
       action: 'Tap fruit to finish the pattern.' }
   }
   const food = treats[b]
+  if (level >= 5) return moneyStory(base, food, rand, level === 6 || round === 2)
   if (level === 4) {
     const price = 6 + rand(9)
     return { ...base, food, price, target: 20 - price,
@@ -167,8 +213,10 @@ export const sum = items => items.reduce((n, value) => n + value, 0)
 // An empty message means that the whole order is correct.
 export function check(order, items) {
   const { skill, x, y, n, m, target, each, plates, initial } = order
+  if (['shop','mix','timer'].includes(skill)) return cookingCheck(order, items)
   if (skill === 'read') {
     if (!items.length) return 'Pick a picture first.'
+    if (order.passage) return items[0] === order.answer ? '' : 'Check your answer against every clue in the note.'
     return items[0] === order.answer ? '' : 'Read the clue again. Which picture fits every part?'
   }
   if (skill === 'spell') {
@@ -178,6 +226,12 @@ export function check(order, items) {
     return wrong < 0 ? '' : `Check letter ${wrong + 1}. Tap a letter to put it back.`
   }
   if (skill === 'pack') {
+    if (order.z) {
+      if (count(items, order.z) !== order.extra) return `Check the number of ${plural(order.z)} first.`
+      if (items.length !== n + m + order.extra) return 'Count the whole basket again.'
+      if (count(items, x) !== n) return `Compare the ${plural(x)} and ${plural(y)} again.`
+      return ''
+    }
     const extra = items.find(item => item !== x && item !== y)
     if (extra) return `Tap the ${extra} to put it back.`
     if (target) {
@@ -205,6 +259,8 @@ export function check(order, items) {
     const toShare = target - (order.reserve ?? 0)
     if (items.length < toShare) return 'There are treats left to share!'
     if (items.length > toShare) return 'Tap minus to leave some treats on the tray.'
+    if (order.counts) return order.counts.every((goal, i) => count(items, i) === goal)
+      ? '' : 'Check how many more treats plate 1 needs than plate 2.'
     for (let i = 0; i < plates; i++) {
       if (count(items, i) > each) return `Plate ${i + 1} has too many. Tap minus to take one back.`
     }
@@ -215,6 +271,7 @@ export function check(order, items) {
     if (mismatch >= 0) return `Check the ${['first', 'second', 'third'][mismatch]} fruit you added. Does the pattern repeat?`
   }
   if (skill === 'pay' && sum(items) !== target) {
+    if (order.paid) return 'Check the change. Count the value of each coin.'
     if (order.price) return `Price plus change is ${order.price + sum(items)} cents. Aim for 20.`
     return `You paid ${sum(items)}. ${sum(items) > target ? 'Take a coin back.' : 'Add a little more.'}`
   }
@@ -226,8 +283,17 @@ export function check(order, items) {
 
 export function hint(order, items) {
   const { skill, x, y, n, m, target, unit } = order
+  if (skill === 'timer') return 'Subtract the minutes that passed. Then add any extra time.'
+  if (skill === 'mix') return 'Find the last two ingredients first. What has to come before them?'
+  if (skill === 'shop') return order.batches === 1 ? 'Match the amounts on the card.' : 'Count each row once per batch. Take off what you have at home.'
+  if (order.dish) return 'Think of four equal groups. Put two of them on plate 1.'
   if (skill === 'spell') return wordHint(order, items)
   if (skill === 'read') return order.clue
+  if (order.counts) return order.level === 6 ? 'Make three equal groups. Give two groups to plate 1.'
+    : 'Give plate 1 two treats first. Now share the rest, keeping the tray’s share.'
+  if (order.z) return order.level === 6 ? `Set aside the ${plural(order.z)}. Make groups of two ${plural(x)} and one ${y}.`
+    : `Pack the ${plural(order.z)} and the extra ${plural(x)}. Pair up the rest.`
+  if (order.equation) return 'Work out the first two numbers. Then use the last sign.'
   if (order.reserve) return `Share ${order.target - order.reserve} treats. Go around the plates one at a time.`
   if (skill === 'share') return 'Give each plate one treat, then go around again.'
   if (skill === 'pattern') return 'Keep saying “' + unit.join(', ') + '” as you go.'
@@ -241,12 +307,18 @@ export function hint(order, items) {
 }
 
 export function praise(order, items) {
+  if (order.skill === 'shop') return 'Our bag is packed! We have everything we need.'
+  if (order.skill === 'mix') return 'All mixed! Let’s get cooking!'
+  if (order.skill === 'timer') return 'Ding! Time for ' + order.recipe.name.toLowerCase() + '!'
+  if (order.dish) return 'The picnic is served! You cooked for all of us!'
+  if (order.equation) return order.equation.answer.replace('?', order.target) + '. You got it!'
+  if (order.counts) return `Just right! You saved ${order.reserve} on the tray.`
   switch (order.skill) {
     case 'pack': return `Thank you! That’s ${items.length} fruits in all!`
     case 'finish': return `Just right! ${order.target} fruits for my picnic!`
     case 'share': return `Fair and square! ${order.each} on each plate!`
     case 'pattern': return 'You found the pattern! Yum!'
-    case 'pay': return order.price ? `${order.price} and ${order.target} make 20. Perfect change!` : `Exactly ${order.target} cents! Thank you!`
+    case 'pay': return order.checkout ? 'The bag is paid for! Let’s cook!' : order.price ? `${order.price} and ${order.target} make 20. Perfect change!` : `Exactly ${order.target} cents! Thank you!`
     case 'spell': return `You spelled “${order.word}”! My sign is ready!`
     case 'read': return `You found the ${order.answer}! Great reading!`
   }

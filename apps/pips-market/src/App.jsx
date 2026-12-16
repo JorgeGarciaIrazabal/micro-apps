@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChartNoAxesColumn, Check, Lightbulb, Pointer, RotateCcw, Volume2, VolumeX } from 'lucide-react'
-import Counter, { Art } from './Counter.jsx'
+import Counter from './Counter.jsx'
+import { Art } from './Cooking.jsx'
 import Panels from './Panels.jsx'
-import { check, hint, localDay, praise, practiceSize, roundSize, total } from './data.js'
-import { advance, chime, complete, loadGame, newDay, speak, storageKey } from './game.js'
+import { stages, stageFor } from './recipes.js'
+import { check, hint, localDay, praise, roundSize, total } from './data.js'
+import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, speak, storageKey } from './game.js'
 
 function Header({game, show, toggleSound}) {
   const {index, step, sound} = game
@@ -11,15 +13,16 @@ function Header({game, show, toggleSound}) {
   const goal = bonus ? roundSize : total
   const position = bonus ? index % roundSize : index
   const done = position + (step === 'play' ? 0 : 1)
-  const test = !bonus && index >= practiceSize
+  const stage = stages[stageFor(index)]
   return <header>
     <h1><Art name="stall"/>Pip’s Market</h1>
     <button className="meter" onClick={() => show('progress')} aria-label={'Daily progress, ' + done + ' of ' + goal + ' orders completed'}>
-      <span>{bonus ? 'Bonus' : test ? 'Challenge' : 'Order'} {test ? index - practiceSize + 1 : position + 1} of {test ? roundSize : goal}</span>
+      <span>{stage} · {index % roundSize + 1}/5</span>
       <div className="track"><div style={{width: done / goal * 100 + '%'}}/></div>
       <Art name="gift"/>
     </button>
     <nav>
+      <button className="navButton" onClick={() => show('book')} aria-label="Cookbook"><Art name="book"/><span>Recipes</span></button>
       <button className="navButton" onClick={() => show('stickers')} aria-label="Sticker book"><Art name="star"/><span>Stickers</span></button>
       <button className="navButton" onClick={() => show('progress')} aria-label="Progress"><ChartNoAxesColumn/><span>Progress</span></button>
       <button className="sound" onClick={toggleSound} aria-label={sound ? 'Mute sound' : 'Turn on sound'}>{sound ? <Volume2/> : <VolumeX/>}</button>
@@ -36,6 +39,8 @@ function Request({text}) {
 }
 
 function spokenPrompt(order) {
+  if (order.passage) return order.passage + ' ' + order.prompt
+  if (order.instructions) return order.prompt + ' ' + order.instructions
   return order.word ? `Spell the word ${order.word}. ${order.word}.` : order.prompt
 }
 
@@ -46,6 +51,8 @@ export default function App() {
   const [warning, setWarning] = useState('')
   const {order, step, items, undo, sound, read, index} = game
   const solved = step === 'solved'
+  const matching = choosingEquation(game)
+  const question = 'Which equation matches the story?'
   const prompt = solved ? praise(order, items) : order.prompt
 
   useEffect(() => {
@@ -82,7 +89,7 @@ export default function App() {
       prev.order === order && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined)
   }
   function readOrder() {
-    const request = solved ? prompt : spokenPrompt(order)
+    const request = solved ? prompt : spokenPrompt(order) + (matching ? ' ' + question : '')
     listen(feedback ? request + ' ' + feedback : request, !solved && order.skill === 'read')
   }
   function toggleSound() {
@@ -107,31 +114,41 @@ export default function App() {
     else if (sound) chime(isHint ? [660, 826] : [425, 360])
   }
   function serve() {
+    if (matching) {
+      if (!items.length) return help('Choose an equation first.', false)
+      const updated = matchEquation(game)
+      if (updated === game) return help(order.equation.clue, false)
+      if (sound) chime([523, 784])
+      if (read) say('That’s it! ' + order.action)
+      setGame(updated)
+      setFeedback('')
+      return
+    }
     const problem = check(order, items)
     if (problem) return help(problem, false)
     if (sound) chime([523, 659, 784, 1047])
-    if (read) say(praise(order, items))
+    if (read) say(praise(order, items).replaceAll('−', 'minus').replaceAll('+', 'plus').replaceAll('=', 'equals'))
     setGame(complete(game))
     setFeedback('')
   }
-  function next() {
-    const updated = advance(game)
+  function next(recipe) {
+    const updated = advance(game, typeof recipe === 'string' ? recipe : undefined)
     setGame(updated)
     setPanel(null)
     window.speechSynthesis?.cancel()
     if (read && updated.step === 'play') {
-      say(updated.order.skill === 'read' ? updated.order.action : spokenPrompt(updated.order))
+      say(updated.order.skill === 'read' ? updated.order.action : spokenPrompt(updated.order) + (choosingEquation(updated) ? ' ' + question : ''))
     }
     if (sound && updated.step === 'reward') chime([523, 784, 880, 1047, 1319])
   }
 
   return <main className={solved ? 'success' : ''}>
     <Header game={game} show={show} toggleSound={toggleSound}/>
-    <section className="scene">
+    <section className={'scene stage' + stageFor(index)}>
       <div className="customer" key={index}>
         <Art name={order.friend} className="animal"/>
         <div className="bubble">
-          <p aria-live="polite"><Request text={prompt}/></p>
+          <p aria-live="polite" className={prompt.length > 60 ? 'long' : ''}><Request text={prompt}/></p>
           <button className="voice" aria-label="Read aloud" onClick={readOrder}><Volume2/></button>
         </div>
       </div>
@@ -139,21 +156,25 @@ export default function App() {
     </section>
     <section className="table">
       <div className="playarea" inert={solved}>
-        <Counter key={index} order={order} items={items} change={change}/>
+        <Counter key={index} order={order} items={items} change={change} matching={matching} solved={solved}/>
       </div>
       <footer>
         {solved ? <>
-          <div className="won"><Art name="star"/> Star earned!</div>
+          <div className="won"><Art name="star"/>{index < roundSize ? '+6¢ · ' + game.trip.cash + '¢ saved' : 'Star earned!'}</div>
           <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= total ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
         </> : <>
           <div className="tools">
-            <button className="soft" onClick={() => help(hint(order, items), true)} aria-label="Hint"><Lightbulb/><span>Hint</span></button>
+            <button className="soft" onClick={() => help(matching ? order.equation.clue : hint(order, items), true)} aria-label="Hint"><Lightbulb/><span>Hint</span></button>
             <button className="soft" onClick={() => change(undo.at(-1), true)} disabled={!undo.length} aria-label="Undo"><RotateCcw/><span>Undo</span></button>
           </div>
           <div className={'instruction' + (feedback ? ' feedback' : '')} role="status">
-            {!feedback && <Pointer/>}{feedback || order.action}
+            {!feedback && <Pointer/>}
+            {feedback || (matching ? question : order.equation
+              ? <span><b>{order.equation.answer}</b> {order.action}</span>
+              : order.action)}
           </div>
-          <button className="green" onClick={serve}><Check/>{['spell','read'].includes(order.skill) ? 'Check' : 'Serve'}</button>
+          <button className="green" onClick={serve}><Check/>{matching ? 'Check' :
+            ({spell:'Check', read:'Check', shop:'Buy', mix:'Mix', timer:'Cook'})[order.skill] ?? 'Serve'}</button>
         </>}
       </footer>
     </section>
@@ -162,6 +183,8 @@ export default function App() {
     </div>}
     {(panel || step === 'break' || step === 'reward') &&
       <Panels game={game} panel={panel} close={() => show(null)} show={show} next={next} listen={listen}
+        setMode={mode => setGame(changeMode(game, mode))}
+        pick={recipe => setGame({...game, trip:{...game.trip, recipe}})}
         pin={i => setGame({...game, pin: game.pin === i ? null : i})}/>}
     {warning && <div role="alert">{warning}</div>}
   </main>

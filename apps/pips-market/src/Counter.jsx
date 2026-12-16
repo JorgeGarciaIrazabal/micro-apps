@@ -3,9 +3,7 @@ import { Check, Minus, Plus } from 'lucide-react'
 import { fruits, plural } from './data.js'
 import { picture } from './words.js'
 
-export function Art({ name, ...props }) {
-  return <img src={`${import.meta.env.BASE_URL}art/${name}.webp`} alt="" draggable={false} {...props} />
-}
+import { Art, Cooking } from './Cooking.jsx'
 
 function Coin({ value }) {
   return <span className={'coin coin-' + value}>{value}</span>
@@ -145,7 +143,7 @@ function Sign({order, items, change}) {
     change(empty < 0 ? [...items, tile] : items.with(empty, tile))
   }
   return <>
-    <Art name={picture(word)} alt={word} className="signPicture"/>
+    <Art name={order.art ?? picture(word)} alt={word} className="signPicture"/>
     <div className="letterBoard">
       <div className="sign" role="group" aria-label="Shop sign">
         {[...word].map((_, i) => items[i] == null
@@ -172,7 +170,26 @@ function Pictures({order, items, change}) {
   })
 }
 
-export default function Counter({order, items, change}) {
+function Choices({options, items, change}) {
+  return <div className="answers">
+    {options.map(option => {
+      const selected = items[0] === option
+      return <button key={option} aria-pressed={selected}
+        onClick={() => change(selected ? [] : [option])}>{option}</button>
+    })}
+  </div>
+}
+
+export default function Counter({order, items, change, matching, solved}) {
+  if (['shop','mix','timer'].includes(order.skill)) return <Cooking {...{order,items,change,solved}}/>
+  if (matching) return <div className="counter equations">
+    <Art name={order.food ?? order.x} className="storyArt"/>
+    <Choices options={order.equation.choices} items={items} change={change}/>
+  </div>
+  if (order.passage) return <div className="counter reading">
+    <p className="note">{order.passage}</p>
+    <Choices options={order.choices} items={items} change={change}/>
+  </div>
   const add = value => change([...items, value])
   const remove = at => change(items.filter((_, i) => i !== at))
   const props = {order, items, add, remove}

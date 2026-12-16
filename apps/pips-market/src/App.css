@@ -595,3 +595,63 @@ th { color:var(--teal); font-weight:600 }
   .letterBoard { max-width:100%; gap:4cqh; font-size:min(7.5vw, 10.5cqh) }
   .letters { flex-wrap:wrap; max-width:8em; row-gap:.32em }
 }
+
+.bubble p.long { font-size:.81em }
+.instruction b { white-space:nowrap; margin-right:.4em }
+.modes { display:flex; background:#f4e6ce; border-radius:1em; padding:.2em; font-size:.9em }
+.modes button { flex:1; padding:.4em .1em; border-radius:1em }
+.modes [aria-pressed=true] { background:var(--teal); color:white }
+.counter.equations, .counter.reading { justify-content:center; gap:6% }
+.storyArt { width:24%; height:74%; filter:drop-shadow(0 8px 4px #77370544); rotate:-6deg }
+.answers {
+  display:grid;
+  width:40%;
+  height:87%;
+  grid-template-rows:repeat(3,1fr);
+  gap:6%;
+  font-size:min(2.2vw, 10cqh);
+  font-weight:550;
+  line-height:1.1;
+}
+.answers button {
+  padding:0 .3em;
+  background:var(--paper);
+  border-radius:.65em;
+  border:3px solid #fffdf6;
+  box-shadow:var(--shadow);
+}
+.equations .answers { font-size:min(3vw, 13cqh) }
+.answers button[aria-pressed=true] { background:#246b62; color:white; border-color:#c6f1cf }
+.note {
+  position:relative;
+  background:#fff9df;
+  width:52%;
+  padding:1em;
+  border-radius:.35em;
+  box-shadow:var(--shadow);
+  text-align:left;
+  font-size:min(2.15vw, 9.8cqh);
+  line-height:1.26;
+  rotate:-1deg;
+}
+.note::before {
+  content:'';
+  position:absolute; top:-.35em; left:39%;
+  width:22%; height:.8em;
+  background:#e8bd72b8;
+  rotate:3deg;
+}
+@media (max-aspect-ratio:1/1) {
+  .counter.reading { gap:5%; justify-content:center }
+  .note { width:97%; padding:.75em; font-size:min(4.45vw,6cqh) }
+  .storyArt { width:52%; height:31% }
+  .answers { width:94%; height:46%; font-size:min(5vw,6.5cqh) }
+  .equations .answers { height:51%; font-size:min(7vw,9cqh) }
+  .answers button { border-width:2px; box-shadow:0 3px 0 #86461555 }
+  .letterBoard:has(.sign > :nth-child(8)) { font-size:min(6.8vw,10cqh) }
+  .letters:has(:nth-child(11)) { max-width:9.1em }
+}
+@media (orientation:landscape) and (max-height:610px) {
+  .answers button { border-width:1px; box-shadow:0 2px 0 #86461555 }
+  .note { font-size:10.5cqh; padding:.7em }
+}

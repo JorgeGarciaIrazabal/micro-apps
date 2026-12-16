@@ -391,12 +391,12 @@ function initModalsAndCarousels() {
       title: 'Pip’s Market',
       icon: '🍎',
       tech: ['React 19', 'Vite', 'Web Audio', 'Speech synthesis', 'Local storage'],
-      overview: 'A daily farmers market game for young children and their grown-ups. Help animal customers, take short breaks for hands-on games together and collect stickers for your stall.',
+      overview: 'Earn coins at a stall, shop for ingredients and cook for a picnic. Each dish you serve helps fill your illustrated cookbook.',
       features: [
-        '<b>Seven jobs at the market</b> let children pack fruit, share treats, adjust quantities, complete patterns, handle money, read clues and spell words.',
-        '<b>Daily play</b> includes 15 practice orders and a five-order challenge with a sticker reward.',
-        '<b>Read-aloud requests and hints</b> help early readers play at their own pace.',
-        '<b>Progress</b> tracks first tries across four levels per skill and saves daily challenge results on this browser.'
+        '<b>Six recipes</b> let children scale a shopping list, use a coupon, follow directions and set a cooking timer.',
+        '<b>Story problems</b> ask children to choose an equation, then solve it with fruit or coins.',
+        '<b>Reading and spelling</b> include short mysteries, written clues and signs made with letter tiles.',
+        '<b>Daily play</b> ends with a five-order picnic challenge. Progress saves first tries, recipes and stickers in this browser.'
       ]
     },
     'cosmo-math': {
