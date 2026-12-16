@@ -62,12 +62,13 @@ export function chime(notes) {
   } catch { /* Audio is optional. */ }
 }
 
-export function speak(text, onError) {
+export function speak(text, onError, onStart) {
   if (!window.speechSynthesis) return onError()
   speechSynthesis.cancel()
   const voice = new SpeechSynthesisUtterance(text)
   voice.lang = 'en-US'
   voice.rate = 0.85
+  if (onStart) voice.onstart = onStart
   voice.onerror = e => {
     if (!['canceled', 'interrupted'].includes(e.error)) onError()
   }

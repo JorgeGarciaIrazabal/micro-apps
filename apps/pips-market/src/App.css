@@ -520,3 +520,78 @@ th { color:var(--teal); font-weight:600 }
   *, *::before, *::after { animation: none !important; transition: none !important }
   .confetti { display:none }
 }
+
+/* Picture clues and the sign maker */
+.counter.read {
+  flex-direction: row;
+  justify-content: center;
+  gap: min(4vw, 15cqh);
+}
+.choice {
+  width: min(27%, 72cqh);
+  aspect-ratio: 1;
+  background: var(--paper);
+  border: clamp(3px, .4vw, 7px) solid #fffdf6;
+  box-shadow: var(--shadow);
+  border-radius: 14%;
+  position: relative;
+  padding: min(2vw, 7cqh);
+}
+.choice:first-child { rotate: -4deg }
+.choice:last-child { rotate: 4deg }
+.choice img { width: 100%; height: 100%; position:absolute; inset:0; padding:12% }
+.choice[aria-pressed=true] { background:#e6f8db; border-color:#2f9754 }
+.choice svg {
+  position: absolute;
+  right:-6%; top:-9%;
+  width:29%; height:29%; padding: 4%;
+  background:#2f9754;
+  border-radius:50%;
+  color:white;
+}
+.counter.spell { justify-content:center; gap:5% }
+.signPicture {
+  width:23%; height:76%;
+  filter:drop-shadow(0 7px 3px #77370544);
+}
+.letterBoard {
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap: 7cqh;
+  font-size: min(4vw, 19cqh);
+  font-weight:600;
+  max-width:72%;
+}
+.sign, .letters {
+  display:flex;
+  gap:.18em;
+  justify-content:center;
+}
+.sign {
+  background:#286055;
+  border:.12em solid #b56a30;
+  border-radius:.4em;
+  padding:.25em .4em;
+  box-shadow:inset 0 .08em .13em #10241e66, var(--shadow);
+}
+.sign > *, .letters button {
+  width:1.33em; height:1.42em;
+  border-radius:.22em;
+  background:#fff6d9;
+  color:#63331c;
+  line-height:1;
+  padding-bottom:.12em;
+  box-shadow:0 .09em 0 #d6994e, 0 .14em .1em #61370e54;
+}
+.sign .space { border:.06em dashed #c6e5d6; box-shadow:none; background:#ffffff14 }
+.sign button { animation:pop .25s }
+.letters button:disabled { opacity:.32; box-shadow:none }
+@media (max-aspect-ratio:1/1) {
+  .counter.read { flex-wrap:wrap; align-content:center; gap:min(4vw, 5cqh) }
+  .choice { width:min(40%, 40cqh) }
+  .counter.spell { gap:4cqh }
+  .signPicture { width:48%; height:30% }
+  .letterBoard { max-width:100%; gap:4cqh; font-size:min(7.5vw, 10.5cqh) }
+  .letters { flex-wrap:wrap; max-width:8em; row-gap:.32em }
+}

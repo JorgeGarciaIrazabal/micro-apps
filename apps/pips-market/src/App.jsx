@@ -35,6 +35,10 @@ function Request({text}) {
   })
 }
 
+function spokenPrompt(order) {
+  return order.word ? `Spell the word ${order.word}. ${order.word}.` : order.prompt
+}
+
 export default function App() {
   const [game, setGame] = useState(loadGame)
   const [panel, setPanel] = useState(null)
@@ -69,12 +73,17 @@ export default function App() {
     return () => clearTimeout(timeout)
   }, [warning])
 
-  function say(text) {
-    speak(text, () => setWarning('Read-aloud isn’t available in this browser.'))
+  function say(text, onStart) {
+    speak(text, () => setWarning('Read-aloud isn’t available in this browser.'), onStart)
   }
-  function listen(text) {
+  function listen(text, readingHelp = false) {
     setGame({...game, sound:true, read:true})
-    say(text)
+    say(text, readingHelp ? () => setGame(prev =>
+      prev.order === order && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined)
+  }
+  function readOrder() {
+    const request = solved ? prompt : spokenPrompt(order)
+    listen(feedback ? request + ' ' + feedback : request, !solved && order.skill === 'read')
   }
   function toggleSound() {
     window.speechSynthesis?.cancel()
@@ -110,7 +119,9 @@ export default function App() {
     setGame(updated)
     setPanel(null)
     window.speechSynthesis?.cancel()
-    if (read && updated.step === 'play') say(updated.order.prompt)
+    if (read && updated.step === 'play') {
+      say(updated.order.skill === 'read' ? updated.order.action : spokenPrompt(updated.order))
+    }
     if (sound && updated.step === 'reward') chime([523, 784, 880, 1047, 1319])
   }
 
@@ -121,7 +132,7 @@ export default function App() {
         <Art name={order.friend} className="animal"/>
         <div className="bubble">
           <p aria-live="polite"><Request text={prompt}/></p>
-          <button className="voice" aria-label="Read aloud" onClick={() => listen(feedback ? prompt + ' ' + feedback : prompt)}><Volume2/></button>
+          <button className="voice" aria-label="Read aloud" onClick={readOrder}><Volume2/></button>
         </div>
       </div>
       {game.pin !== null && <button className="pin" aria-label="Change sticker" onClick={() => show('stickers')}><Art name={'sticker'+game.pin}/></button>}
@@ -142,7 +153,7 @@ export default function App() {
           <div className={'instruction' + (feedback ? ' feedback' : '')} role="status">
             {!feedback && <Pointer/>}{feedback || order.action}
           </div>
-          <button className="green" onClick={serve}><Check/>Serve</button>
+          <button className="green" onClick={serve}><Check/>{['spell','read'].includes(order.skill) ? 'Check' : 'Serve'}</button>
         </>}
       </footer>
     </section>

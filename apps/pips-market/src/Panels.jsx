@@ -18,7 +18,7 @@ function Progress({game}) {
         </div>)}
     </div>
     <h3>First try, without hints</h3>
-    <p className="fine">Last 10 orders in each skill. Three independent solves in the last six move a skill to level 2. Five move it to level 3.</p>
+    <p className="fine">Last 10 orders per skill. Each skill adapts across four levels based on the last six tries. Listening to a reading clue counts as help. Hearing a spelling word is part of the game.</p>
     {Object.entries(skills).map(([id, skill]) => {
       const rows = results.filter(r => r.skill === id).slice(-10)
       return <div className="skill" key={id}>

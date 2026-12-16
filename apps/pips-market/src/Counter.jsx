@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { Check, Minus, Plus } from 'lucide-react'
 import { fruits, plural } from './data.js'
+import { picture } from './words.js'
 
 export function Art({ name, ...props }) {
   return <img src={`${import.meta.env.BASE_URL}art/${name}.webp`} alt="" draggable={false} {...props} />
@@ -74,12 +75,18 @@ function Basket({items, remove}) {
 }
 
 function Skewer({order, items, add, remove}) {
+  const blanks = order.target.length - order.prefix.filter(type => !type).length
+  const pattern = [...order.prefix, ...Array(blanks).fill(null)]
+  let slot = 0
   return <>
     <div className="skewer" data-drop="tray" role="group" aria-label="Fruit pattern">
-      {order.prefix.map((type, i) => <Art name={type} key={i} alt={type}/>)}
-      {order.target.map((_, i) => items[i]
-        ? <button key={i} aria-label={'Remove ' + items[i]} onClick={() => remove(i)}><Art name={items[i]}/></button>
-        : <span key={i}>?</span>)}
+      {pattern.map((type, i) => {
+        if (type) return <Art name={type} key={i} alt={type}/>
+        const pos = slot++
+        return items[pos]
+          ? <button key={i} aria-label={'Remove ' + items[pos]} onClick={() => remove(pos)}><Art name={items[pos]}/></button>
+          : <span key={i}>?</span>
+      })}
     </div>
     <Crates add={add} full={items.length === order.target.length}/>
   </>
@@ -117,17 +124,52 @@ function Share({order, items, add, remove}) {
 
 function Pay({order, items, add, remove}) {
   return <>
-    <div className="price"><Art name={order.food}/><span className="tag">{order.target} cents</span></div>
+    <div className="price"><Art name={order.food}/><span className="tag">{order.price ?? order.target} cents</span></div>
     <div className="wallet">
       {[1, 2, 5].map(value => <Supply key={value} label={'Pay ' + value} item={value} add={add} disabled={items.length >= order.target}>
         <Coin value={value}/>
       </Supply>)}
     </div>
     <div className="till" data-drop="tray" role="group" aria-label="Payment">
-      {!items.length && <span>Pay here</span>}
+      {!items.length && <span>{order.price ? 'Change' : 'Pay here'}</span>}
       {items.map((value, i) => <button key={i} onClick={() => remove(i)} aria-label={'Remove ' + value}><Coin value={value}/></button>)}
     </div>
   </>
+}
+
+function Sign({order, items, change}) {
+  const {word, letters} = order
+  const empty = items.indexOf(null)
+  const full = empty < 0 && items.length === word.length
+  function place(tile) {
+    change(empty < 0 ? [...items, tile] : items.with(empty, tile))
+  }
+  return <>
+    <Art name={picture(word)} alt={word} className="signPicture"/>
+    <div className="letterBoard">
+      <div className="sign" role="group" aria-label="Shop sign">
+        {[...word].map((_, i) => items[i] == null
+          ? <span key={i} className="space"/>
+          : <button key={i} aria-label={'Remove letter ' + letters[items[i]]}
+              onClick={() => change(items.with(i, null))}>{letters[items[i]]}</button>)}
+      </div>
+      <div className="letters" role="group" aria-label="Letter tiles">
+        {letters.map((letter, i) => <button key={i} disabled={items.includes(i) || full}
+          aria-label={'Add letter ' + letter} onClick={() => place(i)}>{letter}</button>)}
+      </div>
+    </div>
+  </>
+}
+
+function Pictures({order, items, change}) {
+  return order.choices.map(word => {
+    const selected = items[0] === word
+    return <button className="choice" key={word} aria-pressed={selected}
+      onClick={() => change(selected ? [] : [word])}>
+      <Art name={picture(word)} alt={word}/>
+      {selected && <Check/>}
+    </button>
+  })
 }
 
 export default function Counter({order, items, change}) {
@@ -136,6 +178,8 @@ export default function Counter({order, items, change}) {
   const props = {order, items, add, remove}
   return <div className={'counter ' + order.skill}>
     {order.skill === 'share' ? <Share {...props}/>
+      : order.skill === 'spell' ? <Sign order={order} items={items} change={change}/>
+      : order.skill === 'read' ? <Pictures order={order} items={items} change={change}/>
       : order.skill === 'pay' ? <Pay {...props}/>
       : order.skill === 'pattern' ? <Skewer {...props}/>
       : <><Crates add={add} full={items.length >= 10}/><Basket items={items} remove={remove}/></>}

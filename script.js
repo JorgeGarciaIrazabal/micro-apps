@@ -393,10 +393,10 @@ function initModalsAndCarousels() {
       tech: ['React 19', 'Vite', 'Web Audio', 'Speech synthesis', 'Local storage'],
       overview: 'A daily farmers market game for young children and their grown-ups. Help animal customers, take short breaks for hands-on games together and collect stickers for your stall.',
       features: [
-        '<b>Five jobs at the market</b> let children pack fruit, share treats, adjust quantities, complete patterns and pay with coins.',
+        '<b>Seven jobs at the market</b> let children pack fruit, share treats, adjust quantities, complete patterns, handle money, read clues and spell words.',
         '<b>Daily play</b> includes 15 practice orders and a five-order challenge with a sticker reward.',
         '<b>Read-aloud requests and hints</b> help early readers play at their own pace.',
-        '<b>Progress</b> shows independent first tries and daily challenge results on this browser.'
+        '<b>Progress</b> tracks first tries across four levels per skill and saves daily challenge results on this browser.'
       ]
     },
     'cosmo-math': {
