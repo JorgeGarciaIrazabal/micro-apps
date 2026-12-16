@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react'
+import { ArrowRight, ChartNoAxesColumn, Check, Lightbulb, Pointer, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import Counter, { Art } from './Counter.jsx'
+import Panels from './Panels.jsx'
+import { check, hint, localDay, praise, practiceSize, roundSize, total } from './data.js'
+import { advance, chime, complete, loadGame, newDay, speak, storageKey } from './game.js'
+
+function Header({game, show, toggleSound}) {
+  const {index, step, sound} = game
+  const bonus = index >= total
+  const goal = bonus ? roundSize : total
+  const position = bonus ? index % roundSize : index
+  const done = position + (step === 'play' ? 0 : 1)
+  const test = !bonus && index >= practiceSize
+  return <header>
+    <h1><Art name="stall"/>Pip’s Market</h1>
+    <button className="meter" onClick={() => show('progress')} aria-label={'Daily progress, ' + done + ' of ' + goal + ' orders completed'}>
+      <span>{bonus ? 'Bonus' : test ? 'Challenge' : 'Order'} {test ? index - practiceSize + 1 : position + 1} of {test ? roundSize : goal}</span>
+      <div className="track"><div style={{width: done / goal * 100 + '%'}}/></div>
+      <Art name="gift"/>
+    </button>
+    <nav>
+      <button className="navButton" onClick={() => show('stickers')} aria-label="Sticker book"><Art name="star"/><span>Stickers</span></button>
+      <button className="navButton" onClick={() => show('progress')} aria-label="Progress"><ChartNoAxesColumn/><span>Progress</span></button>
+      <button className="sound" onClick={toggleSound} aria-label={sound ? 'Mute sound' : 'Turn on sound'}>{sound ? <Volume2/> : <VolumeX/>}</button>
+    </nav>
+  </header>
+}
+
+function Request({text}) {
+  return text.split(/(\d+ (?:apples?|pears?|strawberr(?:ies|y)|coins?|cents?|donuts?|cookies?|croissants?|fruits?)|\d+ (?:more|fewer) \w+)/).map((part, i) => {
+    if (i % 2 === 0) return part
+    const type = part.includes('apple') ? 'apple' : part.includes('pear') ? 'pear' : part.includes('strawberr') ? 'berry' : ''
+    return <strong key={i} className={type}>{part}</strong>
+  })
+}
+
+export default function App() {
+  const [game, setGame] = useState(loadGame)
+  const [panel, setPanel] = useState(null)
+  const [feedback, setFeedback] = useState('')
+  const [warning, setWarning] = useState('')
+  const {order, step, items, undo, sound, read, index} = game
+  const solved = step === 'solved'
+  const prompt = solved ? praise(order, items) : order.prompt
+
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(game)) }
+    catch { setWarning('Saving is off in this browser. Keep this tab open to play.') }
+  }, [game])
+  useEffect(() => {
+    function refresh() {
+      if (game.day !== localDay()) {
+        setGame(prev => newDay(prev))
+        setPanel(null)
+        setFeedback('')
+      }
+    }
+    window.addEventListener('focus', refresh)
+    const timer = setInterval(refresh, 60000)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [game.day])
+  useEffect(() => {
+    if (!warning) return
+    const timeout = setTimeout(() => setWarning(''), 4500)
+    return () => clearTimeout(timeout)
+  }, [warning])
+
+  function say(text) {
+    speak(text, () => setWarning('Read-aloud isn’t available in this browser.'))
+  }
+  function listen(text) {
+    setGame({...game, sound:true, read:true})
+    say(text)
+  }
+  function toggleSound() {
+    window.speechSynthesis?.cancel()
+    if (!sound) chime([500, 750])
+    setGame({...game, sound:!sound, read:false})
+  }
+  function show(name) {
+    window.speechSynthesis?.cancel()
+    setPanel(name)
+  }
+  function change(updated, revert = false) {
+    if (step !== 'play') return
+    if (sound) chime([updated.length > items.length ? 480 + updated.length * 35 : 330])
+    setGame({...game, items: updated, undo: revert ? undo.slice(0, -1) : [...undo.slice(-30), items]})
+    setFeedback('')
+  }
+  function help(message, isHint) {
+    setGame({...game, helped: game.helped || isHint, tries: game.tries + (isHint ? 0 : 1)})
+    setFeedback(message)
+    if (read) say(message)
+    else if (sound) chime(isHint ? [660, 826] : [425, 360])
+  }
+  function serve() {
+    const problem = check(order, items)
+    if (problem) return help(problem, false)
+    if (sound) chime([523, 659, 784, 1047])
+    if (read) say(praise(order, items))
+    setGame(complete(game))
+    setFeedback('')
+  }
+  function next() {
+    const updated = advance(game)
+    setGame(updated)
+    setPanel(null)
+    window.speechSynthesis?.cancel()
+    if (read && updated.step === 'play') say(updated.order.prompt)
+    if (sound && updated.step === 'reward') chime([523, 784, 880, 1047, 1319])
+  }
+
+  return <main className={solved ? 'success' : ''}>
+    <Header game={game} show={show} toggleSound={toggleSound}/>
+    <section className="scene">
+      <div className="customer" key={index}>
+        <Art name={order.friend} className="animal"/>
+        <div className="bubble">
+          <p aria-live="polite"><Request text={prompt}/></p>
+          <button className="voice" aria-label="Read aloud" onClick={() => listen(feedback ? prompt + ' ' + feedback : prompt)}><Volume2/></button>
+        </div>
+      </div>
+      {game.pin !== null && <button className="pin" aria-label="Change sticker" onClick={() => show('stickers')}><Art name={'sticker'+game.pin}/></button>}
+    </section>
+    <section className="table">
+      <div className="playarea" inert={solved}>
+        <Counter key={index} order={order} items={items} change={change}/>
+      </div>
+      <footer>
+        {solved ? <>
+          <div className="won"><Art name="star"/> Star earned!</div>
+          <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= total ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
+        </> : <>
+          <div className="tools">
+            <button className="soft" onClick={() => help(hint(order, items), true)} aria-label="Hint"><Lightbulb/><span>Hint</span></button>
+            <button className="soft" onClick={() => change(undo.at(-1), true)} disabled={!undo.length} aria-label="Undo"><RotateCcw/><span>Undo</span></button>
+          </div>
+          <div className={'instruction' + (feedback ? ' feedback' : '')} role="status">
+            {!feedback && <Pointer/>}{feedback || order.action}
+          </div>
+          <button className="green" onClick={serve}><Check/>Serve</button>
+        </>}
+      </footer>
+    </section>
+    {solved && <div className="confetti" aria-hidden="true">
+      {Array.from({length:32}, (_, i) => <i key={i} style={{left: i * 3.2 + '%', animationDelay:(i % 7) * 0.08 + 's'}}/>)}
+    </div>}
+    {(panel || step === 'break' || step === 'reward') &&
+      <Panels game={game} panel={panel} close={() => show(null)} show={show} next={next} listen={listen}
+        pin={i => setGame({...game, pin: game.pin === i ? null : i})}/>}
+    {warning && <div role="alert">{warning}</div>}
+  </main>
+}

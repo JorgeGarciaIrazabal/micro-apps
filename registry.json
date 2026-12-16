@@ -2,6 +2,13 @@
   "version": 1,
   "apps": [
     {
+      "id": "pips-market",
+      "name": "Pip’s Market",
+      "icon": "🍎",
+      "path": "pips-market/",
+      "description": "Run a farmers market, share treats, spot patterns and pay with coins in a daily math game with sticker rewards and a family progress view."
+    },
+    {
       "id": "cosmo-math",
       "name": "Cosmo's Math Odyssey",
       "icon": "👽",
