@@ -1,3 +1,5 @@
+import { Test } from './Test.jsx'
+import { adventure } from './adventure.js'
 import { speak, spokenPrompt, stopReading } from './voice.js'
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChartNoAxesColumn, Check, Lightbulb, Pointer, RotateCcw, Volume2, VolumeX } from 'lucide-react'
@@ -54,7 +56,9 @@ export default function App() {
   const wish = catalog.find(entry => entry.id === game.market.wish)
   const matching = choosingEquation(game)
   const question = 'Which equation matches the story?'
-  const prompt = solved ? praise(order, items) : order.prompt
+  const story = adventure(game)
+  const opening = solved && index === 0
+  const prompt = opening ? story.text : solved ? praise(order, items) : order.prompt
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(game)) }
@@ -91,7 +95,7 @@ export default function App() {
       prev.order === order && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined)
   }
   function readOrder() {
-    const request = solved ? prompt : spokenPrompt(order) + (matching ? ' ' + question : '')
+    const request = solved ? (opening ? praise(order, items) + ' ' + prompt : prompt) : spokenPrompt(order) + (matching ? ' ' + question : '')
     listen(feedback ? request + ' ' + feedback : request, !solved && order.skill === 'read')
   }
   function toggleSound() {
@@ -131,7 +135,8 @@ export default function App() {
     if (sound) chime([523, 659, 784, 1047])
     if (read) {
       // Keep automatic celebrations short. Read aloud still gives the full solution.
-      if (order.equation) say('You got it!')
+      if (index === 0) say(story.text)
+      else if (order.equation) say('You got it!')
       else if (order.skill === 'spell') say('My sign is ready!')
       else if (order.skill === 'read') say('Great reading!')
       else say(praise(order, items))
@@ -150,9 +155,14 @@ export default function App() {
     if (sound && updated.step === 'reward') chime([523, 784, 880, 1047, 1319])
   }
 
+  if (game.testing) return <Test {...{game, setGame, show, say, warning}}/>
+
   return <main className={solved ? 'success' : ''}>
     <Header game={game} show={show} toggleSound={toggleSound}/>
     <section className={'scene stage' + stageFor(index) + (game.market.night ? ' night' : '')}>
+      {index < total && <button className="chapterLink" onClick={() => show('progress')}>
+        <Art name={story.art}/>Level {story.level} · {story.title}
+      </button>}
       <MarketEdges market={game.market} show={show}/>
       <div className="customer" key={index}>
         <Art name={order.friend} className="animal"/>
@@ -173,6 +183,7 @@ export default function App() {
           {wish && <button className="goalProgress" onClick={() => show('decorate')}>
             <Art name={wish.id}/>{wish.name} · {wallet(game).available >= wish.price ? 'Ready!' : (wish.price-wallet(game).available) + ' stars to go'}
           </button>}
+          {opening && order.equation && !wish && <span className="firstSum">{order.equation.answer.replace('?', order.target)}</span>}
           <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= total ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
         </> : <>
           <div className="tools">
@@ -186,7 +197,7 @@ export default function App() {
               : order.action)}
           </div>
           <button className="green" onClick={serve}><Check/>{matching ? 'Check' :
-            ({spell:'Check', read:'Check', shop:'Buy', mix:'Mix', timer:'Cook'})[order.skill] ?? 'Serve'}</button>
+            ({spell:'Check', read:'Check', lineup:'Check', deal:'Buy', shop:'Buy', mix:'Mix', timer:'Cook'})[order.skill] ?? 'Serve'}</button>
         </>}
       </footer>
     </section>

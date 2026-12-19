@@ -1,3 +1,4 @@
+import { Lineup, Deals } from './Challenges.jsx'
 import { useRef, useState } from 'react'
 import { Check, Minus, Plus } from 'lucide-react'
 import { fruits, plural } from './data.js'
@@ -181,6 +182,8 @@ function Choices({options, items, change}) {
 }
 
 export default function Counter({order, items, change, matching, solved}) {
+  if (order.skill === 'lineup') return <Lineup {...{order,items,change}}/>
+  if (order.skill === 'deal') return <Deals {...{order,items,change}}/>
   if (['shop','mix','timer'].includes(order.skill)) return <Cooking {...{order,items,change,solved}}/>
   if (matching) return <div className="counter equations">
     <Art name={order.food ?? order.x} className="storyArt"/>

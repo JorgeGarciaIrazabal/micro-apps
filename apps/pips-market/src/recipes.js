@@ -31,7 +31,7 @@ function list(trip, mode) {
   return { recipe, batches, prices, pantry, amounts }
 }
 
-export function recipeOrder(index, base, trip, mode) {
+export function recipeOrder(index, base, trip, mode, level = 1) {
   const step = index < 20 ? index : [5,9,10,14,19][index % 5]
   const common = {friend:base.friend, initial:[], level:base.level}
   const {recipe, batches, prices, pantry, amounts} = trip.list ?? list(trip, mode)
@@ -45,7 +45,7 @@ export function recipeOrder(index, base, trip, mode) {
   if (step === 9) {
     // Keep change within the space available on the coin tray.
     const paid = cost < 12 ? 15 : cost < 19 ? 20 : 30
-    const coupon = 2
+    const coupon = mode === 'Practice' ? 2 : 1 + level % 3
     const target = paid - cost + coupon
     return { ...common, skill:'pay', checkout:true, food:'basket', price:cost, paid, target, coupon,
       equation: mode === 'Practice' ? null : equation(paid, -cost, coupon, 'Take away the bill. The coupon gives you money back.', () => (cost + index) % 3),
@@ -65,14 +65,32 @@ export function recipeOrder(index, base, trip, mode) {
       action:'Tap the ingredients in recipe order.' }
   }
   if (step === 14) {
-    const elapsed = 2 + (index + recipe.minutes) % 5
-    const extra = mode === 'Expert' ? 3 : 0
+    const elapsed = 2 + (level - 1 + index + recipe.minutes) % 5
+    if (mode !== 'Practice' && level >= 3 && level % 2) {
+      const cooling = 2 + level % 4
+      return { ...common, skill:'timer', recipe, target:recipe.minutes - elapsed + cooling,
+        prompt:`Bake for ${recipe.minutes} minutes, then cool for ${cooling}. We’ve baked for ${elapsed}. How long until we eat?`,
+        clue:'Find the remaining baking time first. Then add the cooling time.',
+        action:'Set one timer for baking and cooling.' }
+    }
+    const extra = mode === 'Expert' || (mode === 'Stretch' && level > 1) ? 3 : 0
     return { ...common, skill:'timer', recipe, target:recipe.minutes - elapsed + extra,
       prompt:`Cook for ${recipe.minutes} minutes. ${elapsed} have passed.${extra ? ' Add 3 more for extra crunch.' : ''} How long is left?`,
       action:'Set the timer for the minutes still needed.' }
   }
   if (step === 19) {
     const each = Math.min(3, batches + 1)
+    if (level > 1 && mode !== 'Practice') {
+      const gap = level > 3 ? 2 : 1
+      const middle = Math.min(2 + level % 3, gap === 2 ? 3 : 4)
+      const counts = [middle + gap, middle, middle - 1]
+      const reverse = level % 2 === 0
+      return { ...common, skill:'share', dish:recipe.id, food:recipe.id, counts:reverse ? counts.reverse() : counts,
+        plates:3, reserve:0, target:3 * middle + gap - 1,
+        prompt:`Plate ${reverse ? 3 : 1} gets ${gap} more than plate 2. Plate ${reverse ? 1 : 3} gets 1 less than plate 2.`,
+        clue:'Try a number for plate 2, then use both clues. Did you use every serving?',
+        action:'Use every serving of your dish.' }
+    }
     const counts = [each*2, each, each]
     return { ...common, skill:'share', dish:recipe.id, food:recipe.id, counts, plates:3, reserve:0, target:each*4,
       prompt:'Serve the picnic! Plates 2 and 3 match. Plate 1 gets twice as much.',

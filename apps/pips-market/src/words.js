@@ -44,7 +44,7 @@ const notes = [
   ],
 ]
 
-function shuffled(values, rand) {
+export function shuffled(values, rand) {
   const result = [...values]
   for (let i = result.length - 1; i > 0; i--) {
     const j = rand(i + 1)

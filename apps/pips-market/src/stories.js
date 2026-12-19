@@ -15,6 +15,16 @@ export function fruitStory(base, x, rand, reverse, variant) {
   const stock = target + sold - gain
   const name = x === 'strawberry' ? 'strawberries' : x + 's'
   let prompt, model
+  if (variant === 3) {
+    // The unknown is a sale, rather than the stock at the start or end.
+    const now = stock + gain - target
+    const clue = 'Find the total before the sale. Take away what is left.'
+    prompt = reverse
+      ? `I had ${stock} ${name}. I sold some, picked ${gain} and now have ${now}. How many did I sell?`
+      : `I had ${stock} ${name} and picked ${gain} more. After a sale I had ${now} left. How many sold?`
+    model = equation(stock, gain, -now, clue, rand)
+    return {...base, x, y:x, target, prompt, equation:model, action:`Pack the ${name} I sold.`}
+  }
   if (reverse) {
     const clue = 'Work backwards. Undo the last change first.'
     if (variant === 0) {

@@ -1,3 +1,4 @@
+import { storyLevel } from './adventure.js'
 import { journey, recipeOrder, updateJourney } from './recipes.js'
 import { newMarket } from './market.js'
 import { localDay, makeOrder, practiceSize, total, roundSize } from './data.js'
@@ -7,7 +8,7 @@ export const storageKey = 'pips-market-v1'
 export function startOrder(game, index) {
   const trip = game.trip ?? journey(game.results, index)
   const base = makeOrder(game.day, index, game.results, game.mode)
-  const order = recipeOrder(index, base, trip, game.mode)
+  const order = recipeOrder(index, base, trip, game.mode, storyLevel(game))
   return { ...game, trip, index, order, items: order.initial, undo: [], step: 'play', tries: 0, helped: false, equationClean: null }
 }
 
@@ -28,6 +29,7 @@ export function changeMode(game, mode) {
 
 export function newDay(previous, day = localDay()) {
   return startOrder({
+    tests: previous?.tests ?? {},
     day, results: previous?.results ?? [], sound: previous?.sound ?? true,
     market: { ...(previous?.market ?? newMarket()), today:0 },
     mode: previous?.mode ?? 'Stretch',

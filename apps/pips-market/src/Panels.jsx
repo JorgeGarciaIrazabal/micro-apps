@@ -1,3 +1,7 @@
+import Memory from './Memory.jsx'
+import { TestSummary } from './Test.jsx'
+import { adventure, chapters } from './adventure.js'
+import { score, startTest } from './exam.js'
 import { useRef, useEffect } from 'react'
 import { ArrowRight, Check, X, LockKeyhole, Volume2 } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
@@ -6,7 +10,25 @@ import { wallet } from './market.js'
 import { recipeFor, stages, recipes, servings, unlocked } from './recipes.js'
 import { skills, stickers, roundSize, practiceSize, total, levelFor, breaks } from './data.js'
 
-function Progress({game, setMode}) {
+function Story({game, map = false}) {
+  const story = adventure(game)
+  return <section className="story">
+    <div><Art name={story.art}/><strong>Level {story.level} · {story.title}</strong></div>
+    <p>{story.text}</p>
+    {story.stage === 4 && <div className="nextLevel">
+      <Art name={story.next.art}/>Tomorrow · Level {story.level + 1} · {story.next.title}
+    </div>}
+    {map && <p className="fine">Chapter {story.chapter + 1} of {chapters.length}</p>}
+    {map && <div className="storyMap">
+      {chapters.map(({title,art},i) => <span key={art} aria-current={i === story.chapter ? 'step' : undefined}>
+        <Art name={art} alt={title}/>
+        {i < story.chapter || (i === story.chapter && story.stage === 4) ? <Check/> : i > story.chapter && <LockKeyhole/>}
+      </span>)}
+    </div>}
+  </section>
+}
+
+function Progress({game, setMode, start}) {
   const {results, day} = game
   const dates = [...new Set([day, ...results.map(r => r.day)])].sort().reverse()
   const count = results.filter(r => r.day === day).length
@@ -14,6 +36,8 @@ function Progress({game, setMode}) {
   const equations = results.filter(r => r.equationClean != null).slice(-10)
   return <>
     <h2>Progress</h2>
+    {count >= total && <TestSummary game={game} start={start}/>}
+    <Story game={game} map/>
     <p>Today’s market · 10–15 min</p>
     <div className="rounds">
       {stages.map((name, i) =>
@@ -21,7 +45,8 @@ function Progress({game, setMode}) {
           {name} <strong>{Math.min(roundSize, Math.max(0, count - i * roundSize))} / {roundSize}</strong>
         </div>)}
     </div>
-    <p className="fine">Earn 30¢ at the stall, shop for ingredients and cook a dish. The picnic is your five-order challenge.</p>
+    {count < total && <p className="fine">Finish today’s picnic to unlock tomorrow’s story level. After chapter {chapters.length}, the story starts again.</p>}
+    {count < total && <TestSummary game={game} start={start}/>}
     <p className="fine">Star Mail · {game.market.today} of 3 delivered today. Bonus puzzles earn stars separately from order scores.</p>
     <h3>Difficulty</h3>
     <div className="modes">
@@ -51,16 +76,18 @@ function Progress({game, setMode}) {
     <p className="legend"><i className="clean"/>First try <i className="guided"/>Hint or retry</p>
     <h3>Recent days</h3>
     <table>
-      <thead><tr><th>Date</th><th>Orders</th><th>First try</th><th>Challenge</th></tr></thead>
+      <thead><tr><th>Date</th><th>Orders</th><th>First try</th><th>Picnic</th><th>Test</th></tr></thead>
       <tbody>{dates.slice(0, 14).map(date => {
         const rows = results.filter(r => r.day === date)
-        const test = rows.filter(r => r.test)
+        const picnic = rows.filter(r => r.test)
+        const test = game.tests?.[date]
         return <tr key={date}><td>{date === day ? 'Today' : new Date(date + 'T12:00').toLocaleDateString('en', {month:'short', day:'numeric'})}</td>
           <td>{rows.length}</td><td>{clean(rows)} / {rows.length}</td>
-          <td>{test.length ? clean(test) + ' / ' + test.length : '—'}</td></tr>
+          <td>{picnic.length ? clean(picnic) + ' / ' + picnic.length : '—'}</td>
+          <td>{test ? score(test.answers) + ' / ' + test.answers.length : '—'}</td></tr>
       })}</tbody>
     </table>
-    <p className="fine">Challenge scores count first tries without hints. A sticker is yours once you finish all five, even with help. Progress stays in this browser.</p>
+    <p className="fine">Picnic scores count first tries without hints. Test scores count locked answers only. Progress stays in this browser.</p>
   </>
 }
 
@@ -83,7 +110,12 @@ function Album({game, earned, pin}) {
 export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick}) {
   const dialog = useRef(null)
   const {step, index, day, results} = game
-  const mode = panel || step
+  const halfway = step === 'break' && index + 1 === 2 * roundSize
+  const mode = panel || (halfway && !game.rested ? 'memory' : step)
+  function start() {
+    close()
+    setGame(startTest(game))
+  }
   const earned = results.filter(r => r.reward).length
   const sticker = (earned - 1) % stickers.length
   const lastRound = results.slice(-roundSize)
@@ -95,6 +127,7 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
   useEffect(() => {
     const el = dialog.current
     el.showModal()
+    el.scrollTop = 0
     return () => el.close()
   }, [mode])
   return <dialog ref={dialog} aria-labelledby="panel" className={mode} onCancel={e => {e.preventDefault(); if (panel) close()}}
@@ -102,9 +135,11 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
     <div className="sheet" id="panel">
       {panel && <button className="close" aria-label="Close" onClick={close}><X/></button>}
       {mode === 'decorate' && <Market game={game} setGame={setGame}/>}
-      {mode === 'progress' && <Progress game={game} setMode={setMode}/>}
+      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start}/>}
       {mode === 'book' && <Cookbook game={game} pick={index < roundSize ? pick : null}/>}
       {mode === 'stickers' && <Album game={game} earned={earned} pin={pin}/>}
+      {mode === 'memory' && <Memory game={game} level={adventure(game).level} finish={() => setGame({...game, rested:true})}/>}
+      {mode === 'break' && <Story game={game}/>}
       {mode === 'break' && firstBreak && <>
         <Cookbook game={game} pick={pick} choosing/>
         <button className="green" onClick={next}>Go shopping <ArrowRight/></button>
@@ -114,19 +149,20 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
         <h2>{challenge ? 'Picnic challenge!' : 'Off to the kitchen!'}</h2>
         <p>{challenge ? 'Your ' + dish.name.toLowerCase() + ' will be the star of the picnic. Finish 5 orders to earn a sticker!'
           : 'You have the ingredients and ' + game.trip.cash + '¢ left. Let’s make ' + dish.name.toLowerCase() + '!'}</p>
-        <p className="fine">{activity}</p>
-        <button className="soft" onClick={() => listen(activity)}><Volume2/>Read aloud</button>
+        {challenge && <p className="fine">{activity}</p>}
+        <button className="soft" onClick={() => listen(adventure(game).text + (challenge ? ' ' + activity : ''))}><Volume2/>Read aloud</button>
         <button className="green" onClick={next}>{challenge ? 'Start challenge' : 'Let’s cook'} <ArrowRight/></button>
       </>}
       {mode === 'reward' && <>
-        <Art name={'sticker'+sticker} className="prize"/>
         <h2>{index + 1 === total ? 'Challenge complete!' : 'Bonus complete!'}</h2>
-        <p>You earned {stickers[sticker]}!</p>
+        {index + 1 === total && <Story game={game}/>}
+        <p className="unlock"><Art name={'sticker'+sticker}/>You earned {stickers[sticker]}!</p>
         {newDish && <p className="unlock"><Art name={newDish.id}/>New recipe unlocked! {newDish.name}</p>}
         <p className="score"><Check/> All 5 served · {lastRound.filter(r => r.clean).length} on your first try without hints</p>
-        <button className="green" onClick={() => show('stickers')}>Sticker book <ArrowRight/></button>
+        {!game.tests?.[day] && <TestSummary game={game} start={start}/>}
+        <button className="soft" onClick={() => show('progress')}>{game.tests?.[day] ? 'Test results & progress' : 'See progress'}</button>
+        <button className="soft" onClick={() => show('stickers')}>Sticker book <ArrowRight/></button>
         <button className="shopLink" onClick={() => show('decorate')}>Decorate <Stars count={wallet(game).available}/></button>
-        <button className="soft" onClick={() => show('progress')}>See progress</button>
         <p>All done for today. See you tomorrow!</p>
         <button className="extra" onClick={() => show('again')}>Cook again · 5 orders</button>
       </>}
