@@ -1,5 +1,5 @@
-import { speak, stopReading } from './voice.js'
-import { useRef, useState } from 'react'
+import { prepareVoice, speak, stopReading } from './voice.js'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Heart, Lightbulb, Minus, Moon, Move, Plus, Sun, Volume2, X } from 'lucide-react'
 import { Art } from './Cooking.jsx'
 import { chime } from './game.js'
@@ -10,7 +10,7 @@ import {
 import './Market.css'
 
 export function Stars({count}) {
-  return <span className="starCount"><Art name="star" alt="Stars"/>{count}</span>
+  return <span className="starCount"><Art icon name="star" alt="Stars"/>{count}</span>
 }
 
 function Lights() {
@@ -31,7 +31,7 @@ export function MarketEdges({market, show}) {
     {[left,right].map((entry,i) => entry && <button key={entry[0]}
       className={'edgeDecor edge' + i + (entry === entries.at(-1) ? ' featured' : '')}
       onClick={() => show('decorate')} aria-label="Edit market decorations">
-      <Art name={artFor(entry[0],market)}/>
+      <Art name={artFor(entry[0],market)} compact/>
     </button>)}
   </>
 }
@@ -43,6 +43,10 @@ function Mail({game, setGame, back}) {
   const [voiceError, setVoiceError] = useState(false)
   const letter = letterFor(game)
   const justHatched = success && market.letters === 3
+  useEffect(() => {
+    if (game.sound && !success) prepareVoice(letter?.text)
+    return () => prepareVoice(null)
+  }, [game.sound, success, letter?.text])
 
   function choose(answer) {
     if (answer !== letter.answer) {
@@ -247,7 +251,7 @@ export default function Market({game, setGame}) {
               <button aria-label="Make smaller" disabled={pos.size <= 10} onClick={() => resize(-3)}><Minus/></button>
               <button aria-label="Make bigger" disabled={pos.size >= 25} onClick={() => resize(3)}><Plus/></button>
               {onScene ? <button className="storeAway" onClick={() => {setGame(g => putAway(g,selected)); select(null)}}>Put away</button>
-                : remaining > 0 && !owned(market,item) ? <button className="need" onClick={() => setMail(true)}>Need {remaining} more <Art name="star"/></button>
+                : remaining > 0 && !owned(market,item) ? <button className="need" onClick={() => setMail(true)}>Need {remaining} more <Art icon name="star"/></button>
                 : <button className="green" onClick={placeHere}>{owned(market,item) ? 'Place here' : <>Buy for <Stars count={item.price}/></>}</button>}
             </div>
             <small>{market.wish === selected ? 'Star goal saved! Each order earns one star.' :

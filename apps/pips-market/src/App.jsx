@@ -1,6 +1,6 @@
 import { Test } from './Test.jsx'
 import { adventure } from './adventure.js'
-import { speak, spokenPrompt, stopReading } from './voice.js'
+import { prepareVoice, speak, spokenPrompt, stopReading } from './voice.js'
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChartNoAxesColumn, Check, Lightbulb, Pointer, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import Counter from './Counter.jsx'
@@ -20,18 +20,18 @@ function Header({game, show, toggleSound}) {
   const done = position + (step === 'play' ? 0 : 1)
   const stage = stages[stageFor(index)]
   return <header>
-    <h1><Art name="stall"/>Pip’s Market</h1>
+    <h1><Art icon name="stall"/>Pip’s Market</h1>
     <button className="meter" onClick={() => show('progress')} aria-label={'Daily progress, ' + done + ' of ' + goal + ' orders completed'}>
       <span>{stage} · {index % roundSize + 1}/5</span>
       <div className="track"><div style={{width: done / goal * 100 + '%'}}/></div>
-      <Art name="gift"/>
+      <Art icon name="gift"/>
     </button>
     <nav>
       <button className="shopLink" aria-label="Decorate market" onClick={() => show('decorate')}>
         Decorate <Stars count={wallet(game).available}/>
       </button>
-      <button className="navButton" onClick={() => show('book')} aria-label="Cookbook"><Art name="book"/><span>Recipes</span></button>
-      <button className="navButton" onClick={() => show('stickers')} aria-label="Sticker book"><Art name="star"/><span>Stickers</span></button>
+      <button className="navButton" onClick={() => show('book')} aria-label="Cookbook"><Art icon name="book"/><span>Recipes</span></button>
+      <button className="navButton" onClick={() => show('stickers')} aria-label="Sticker book"><Art icon name="star"/><span>Stickers</span></button>
       <button className="navButton" onClick={() => show('progress')} aria-label="Progress"><ChartNoAxesColumn/><span>Progress</span></button>
       <button className="sound" onClick={toggleSound} aria-label={sound ? 'Mute sound' : 'Turn on sound'}>{sound ? <Volume2/> : <VolumeX/>}</button>
     </nav>
@@ -46,6 +46,13 @@ function Request({text}) {
   })
 }
 
+const question = 'Which equation matches the story?'
+
+function requestFor(game, automatic = false) {
+  if (automatic && game.order.skill === 'read') return game.order.action
+  return spokenPrompt(game.order) + (choosingEquation(game) ? ' ' + question : '')
+}
+
 export default function App() {
   const [game, setGame] = useState(loadGame)
   const [panel, setPanel] = useState(null)
@@ -55,10 +62,18 @@ export default function App() {
   const solved = step === 'solved'
   const wish = catalog.find(entry => entry.id === game.market.wish)
   const matching = choosingEquation(game)
-  const question = 'Which equation matches the story?'
   const story = adventure(game)
   const opening = solved && index === 0
   const prompt = opening ? story.text : solved ? praise(order, items) : order.prompt
+
+  useEffect(() => {
+    if (!sound || game.testing || panel) return
+    if (step === 'play') prepareVoice(requestFor(game))
+    else if (read && solved && (index + 1) % roundSize !== 0) {
+      prepareVoice(requestFor(advance(game), true))
+    }
+    return () => prepareVoice(null)
+  }, [sound, game.testing, panel, step, order, matching, read])
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(game)) }
@@ -95,7 +110,7 @@ export default function App() {
       prev.order === order && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined)
   }
   function readOrder() {
-    const request = solved ? (opening ? praise(order, items) + ' ' + prompt : prompt) : spokenPrompt(order) + (matching ? ' ' + question : '')
+    const request = solved ? (opening ? praise(order, items) + ' ' + prompt : prompt) : requestFor(game)
     listen(feedback ? request + ' ' + feedback : request, !solved && order.skill === 'read')
   }
   function toggleSound() {
@@ -150,7 +165,7 @@ export default function App() {
     setPanel(null)
     stopReading()
     if (read && updated.step === 'play') {
-      say(updated.order.skill === 'read' ? updated.order.action : spokenPrompt(updated.order) + (choosingEquation(updated) ? ' ' + question : ''))
+      say(requestFor(updated, true))
     }
     if (sound && updated.step === 'reward') chime([523, 784, 880, 1047, 1319])
   }
@@ -161,11 +176,11 @@ export default function App() {
     <Header game={game} show={show} toggleSound={toggleSound}/>
     <section className={'scene stage' + stageFor(index) + (game.market.night ? ' night' : '')}>
       {index < total && <button className="chapterLink" onClick={() => show('progress')}>
-        <Art name={story.art}/>Level {story.level} · {story.title}
+        <Art icon name={story.art}/>Level {story.level} · {story.title}
       </button>}
       <MarketEdges market={game.market} show={show}/>
       <div className="customer" key={index}>
-        <Art name={order.friend} className="animal"/>
+        <Art fetchPriority="high" name={order.friend} className="animal"/>
         <div className="bubble">
           <p aria-live="polite" className={prompt.length > 60 ? 'long' : ''}><Request text={prompt}/></p>
           <button className="voice" aria-label="Read aloud" onClick={readOrder}><Volume2/></button>
@@ -179,7 +194,7 @@ export default function App() {
       </div>
       <footer>
         {solved ? <>
-          <button className="won" onClick={() => show('decorate')}><Art name="star"/>+1{index < roundSize ? ' · ' + game.trip.cash + '¢ saved' : ' · Decorate'}</button>
+          <button className="won" onClick={() => show('decorate')}><Art icon name="star"/>+1{index < roundSize ? ' · ' + game.trip.cash + '¢ saved' : ' · Decorate'}</button>
           {wish && <button className="goalProgress" onClick={() => show('decorate')}>
             <Art name={wish.id}/>{wish.name} · {wallet(game).available >= wish.price ? 'Ready!' : (wish.price-wallet(game).available) + ' stars to go'}
           </button>}

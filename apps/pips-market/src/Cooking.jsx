@@ -2,8 +2,10 @@ import './Cooking.css'
 import { Check, LockKeyhole, Minus, Plus } from 'lucide-react'
 import { labels, recipeFor, recipes, unlocked } from './recipes.js'
 
-export function Art({ name, ...props }) {
-  return <img src={`${import.meta.env.BASE_URL}art/${name}.webp`} alt="" draggable={false} {...props} />
+export function Art({ name, icon = false, compact = false, ...props }) {
+  const path = folder => `${import.meta.env.BASE_URL}optimized/${folder}/${name}.webp`
+  const image = <img src={path(icon ? 'icons' : 'large')} alt="" draggable={false} {...props} />
+  return compact ? <picture><source media="(max-width: 540px)" srcSet={path('icons')}/>{image}</picture> : image
 }
 
 export function Cookbook({game, pick, choosing = false}) {

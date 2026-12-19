@@ -1,15 +1,16 @@
+import { useEffect } from 'react'
 import { ArrowRight, Check, LockKeyhole, Pause, Volume2, X } from 'lucide-react'
 import { Art } from './Cooking.jsx'
 import Counter from './Counter.jsx'
 import { skills } from './data.js'
 import { examSize, readyToLock, score, submitTest, testReady } from './exam.js'
-import { spokenPrompt, stopReading } from './voice.js'
+import { prepareVoice, spokenPrompt, stopReading } from './voice.js'
 
 export function TestSummary({game, start}) {
   const test = game.tests?.[game.day]
   const ready = testReady(game)
   return <section className="testSummary">
-    <div className="testTitle"><Art name="letter"/>Daily test
+    <div className="testTitle"><Art icon name="letter"/>Daily test
       {test ? <strong>{score(test.answers)} / {examSize}</strong> : !ready && <LockKeyhole/>}
     </div>
     {test ? <>
@@ -33,6 +34,10 @@ export function Test({game, setGame, show, say, warning}) {
   const number = exam.answers.length
   const {items} = exam
   const order = exam.orders[number]
+  useEffect(() => {
+    if (game.sound && order.skill !== 'read') prepareVoice(spokenPrompt(order))
+    return () => prepareVoice(null)
+  }, [order, game.sound])
   function lock() {
     stopReading()
     setGame(prev => submitTest(prev, number))
@@ -44,7 +49,7 @@ export function Test({game, setGame, show, say, warning}) {
   }
   return <main className="testing">
     <header>
-      <h1><Art name="letter"/>Daily test</h1>
+      <h1><Art icon name="letter"/>Daily test</h1>
       <div className="meter" aria-live="polite">
         <span>Question {number+1} / {examSize}</span>
         <div className="track"><div style={{width: number / examSize * 100 + '%'}}/></div>

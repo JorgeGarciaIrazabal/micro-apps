@@ -13,15 +13,15 @@ import { skills, stickers, roundSize, practiceSize, total, levelFor, breaks } fr
 function Story({game, map = false}) {
   const story = adventure(game)
   return <section className="story">
-    <div><Art name={story.art}/><strong>Level {story.level} · {story.title}</strong></div>
+    <div><Art icon name={story.art}/><strong>Level {story.level} · {story.title}</strong></div>
     <p>{story.text}</p>
     {story.stage === 4 && <div className="nextLevel">
-      <Art name={story.next.art}/>Tomorrow · Level {story.level + 1} · {story.next.title}
+      <Art icon name={story.next.art}/>Tomorrow · Level {story.level + 1} · {story.next.title}
     </div>}
     {map && <p className="fine">Chapter {story.chapter + 1} of {chapters.length}</p>}
     {map && <div className="storyMap">
       {chapters.map(({title,art},i) => <span key={art} aria-current={i === story.chapter ? 'step' : undefined}>
-        <Art name={art} alt={title}/>
+        <Art icon name={art} alt={title}/>
         {i < story.chapter || (i === story.chapter && story.stage === 4) ? <Check/> : i > story.chapter && <LockKeyhole/>}
       </span>)}
     </div>}

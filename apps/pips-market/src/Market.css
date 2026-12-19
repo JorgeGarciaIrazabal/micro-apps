@@ -74,7 +74,7 @@ dialog.decorate {
   isolation:isolate;
   overflow:hidden;
   aspect-ratio:2;
-  background:url('/art/booth.webp') center/100% 100%;
+  background:url('/optimized/large/booth.webp') center/100% 100%;
   border-radius:1.05em;
   box-shadow:0 4px 0 #e4ce9c;
   touch-action:none;

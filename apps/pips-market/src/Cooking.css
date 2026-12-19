@@ -1,6 +1,6 @@
-.scene.stage1 { background-image:url('/art/market.webp') }
-.scene.stage2 { background-image:url('/art/kitchen.webp') }
-.scene.stage3 { background-image:url('/art/picnic.webp') }
+.scene.stage1 { background-image:url('/optimized/large/market.webp') }
+.scene.stage2 { background-image:url('/optimized/large/kitchen.webp') }
+.scene.stage3 { background-image:url('/optimized/large/picnic.webp') }
 .dishes {
   display:grid; grid-template-columns:repeat(3,1fr);
   gap:.6em; margin:1em 0;

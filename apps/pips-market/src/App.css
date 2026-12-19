@@ -70,7 +70,7 @@ nav { gap: clamp(14px, 2vw, 42px) }
 .sound { background: #f4e7d3; min-height: 0 }
 .scene {
   position: relative;
-  background: url('/art/village.webp') center top/100% 114% no-repeat #bce8ed;
+  background: url('/optimized/large/village.webp') center top/100% 114% no-repeat #bce8ed;
   display: flex;
   justify-content: center;
   align-items: end;
@@ -118,7 +118,7 @@ nav { gap: clamp(14px, 2vw, 42px) }
 .pin { position: absolute; right: 4%; top: 3%; width: min(10vw, 12vh); rotate: 12deg; filter: drop-shadow(0 4px 3px #733d2640) }
 .table {
   min-height: 0;
-  background: url('/art/wood.webp') center/100% 100% #ffcb86;
+  background: url('/optimized/large/wood.webp') center/100% 100% #ffcb86;
   border-top: 4px solid #bd692f;
   box-shadow: inset 0 5px 0 #ffe2a7, 0 -5px 0 #fbb75e, 0 -7px 5px #a3653840;
   position: relative;
@@ -654,4 +654,13 @@ th { color:var(--teal); font-weight:600 }
 @media (orientation:landscape) and (max-height:610px) {
   .answers button { border-width:1px; box-shadow:0 2px 0 #86461555 }
   .note { font-size:10.5cqh; padding:.7em }
+}
+
+@media (max-width:800px) {
+  .scene.stage0 { background-image:url('/optimized/mobile/village.webp') }
+  .scene.stage1 { background-image:url('/optimized/mobile/market.webp') }
+  .scene.stage2 { background-image:url('/optimized/mobile/kitchen.webp') }
+  .scene.stage3 { background-image:url('/optimized/mobile/picnic.webp') }
+  .table { background-image:url('/optimized/mobile/wood.webp') }
+  .diorama { background-image:url('/optimized/mobile/booth.webp') }
 }
