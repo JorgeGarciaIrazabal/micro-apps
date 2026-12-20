@@ -4,29 +4,50 @@ import { Art } from './Cooking.jsx'
 import Counter from './Counter.jsx'
 import { skills } from './data.js'
 import { dailyTotal } from './schedule.js'
-import { examSize, readyToLock, score, submitTest, testReady } from './exam.js'
+import { examSize, readyToLock, resultTone, score, submitTest, testReady } from './exam.js'
 import { prepareVoice, spokenPrompt, stopReading } from './voice.js'
 
 export function TestSummary({game, start}) {
   const test = game.tests?.[game.day]
   const ready = testReady(game)
+  const size = game.exam?.orders.length ?? examSize
+  if (test) return <TestResults test={test}/>
   return <section className="testSummary">
-    <div className="testTitle"><Art icon name="letter"/>Daily test
-      {test ? <strong>{score(test.answers)} / {examSize}</strong> : !ready && <LockKeyhole/>}
-    </div>
-    {test ? <>
-      <p className="fine">One try per question</p>
-      {test.answers.map(({skill,level,correct}) =>
-        <div className="testResult" key={skill}>
+    <div className="testTitle"><Art icon name="letter"/>Daily test {!ready && <LockKeyhole/>}</div>
+    <p>{game.exam ? 'Your answers are saved. Pick up where you left off.' : ready ? 'Six questions from today’s lessons. Lock in each answer once.' : `Finish all ${dailyTotal(game)} orders to unlock six questions from today’s lessons.`}</p>
+      {ready && <button className="green" onClick={start}>
+        {game.exam ? 'Resume test · ' + game.exam.answers.length + '/' + size : 'Start test'} <ArrowRight/>
+      </button>}
+  </section>
+}
+
+export function TestResults({test}) {
+  const {answers} = test
+  const right = score(answers)
+  const missed = answers.length - right
+  const tone = resultTone(answers)
+  const firstReview = answers.findIndex(a => a.review)
+  const message = missed === 0 ? 'Every answer right! Pip is doing a picnic dance. You did it!'
+    : missed === 1 ? 'Just one to practice! Look at everything you learned today. Pip is cheering for you!'
+    : tone === 'neutral' ? `${missed} to practice. Let’s work through them together.`
+    : missed + ' to practice. Pip is here to help, one question at a time.'
+  return <section className={'testSummary result-' + tone}>
+    <div className="testTitle"><Art icon name="letter"/>Daily test <strong>{right} / {answers.length}</strong></div>
+    <p>{message}</p>
+    {answers.map(({skill, level, correct, review}, i) =>
+      <div key={i}>
+        <div className="testResult">
           {correct ? <Check aria-label="Correct"/> : <X aria-label="Incorrect"/>}
           {skills[skill]} <small>Level {level}</small>
-        </div>)}
-    </> : <>
-      <p>{ready ? 'Five questions from today’s lessons. Lock in each answer once. No hints or retries.' : `Finish all ${dailyTotal(game)} orders to unlock five questions from today’s lessons.`}</p>
-      {ready && <button className="green" onClick={start}>
-        {game.exam ? 'Resume test · ' + game.exam.answers.length + '/' + examSize : 'Start test'} <ArrowRight/>
-      </button>}
-    </>}
+        </div>
+        {review && <details className="mistakeReview" open={i === firstReview}>
+          <summary>Work through question {i + 1}</summary>
+          <p><b>{review.question}</b></p>
+          {review.context && <p>{review.context}</p>}
+          <p>Your answer: {review.attempt}</p>
+          <p>{review.lesson}</p>
+        </details>}
+      </div>)}
   </section>
 }
 
@@ -42,7 +63,7 @@ export function Test({game, setGame, show, say, warning}) {
   function lock() {
     stopReading()
     setGame(prev => submitTest(prev, number))
-    if (number+1 === examSize) show('progress')
+    if (number+1 === exam.orders.length) show('progress')
   }
   function change(updated) {
     setGame(prev => prev.exam?.answers.length === number
@@ -52,8 +73,8 @@ export function Test({game, setGame, show, say, warning}) {
     <header>
       <h1><Art icon name="letter"/>Daily test</h1>
       <div className="meter" aria-live="polite">
-        <span>Question {number+1} / {examSize}</span>
-        <div className="track"><div style={{width: number / examSize * 100 + '%'}}/></div>
+        <span>Question {number+1} / {exam.orders.length}</span>
+        <div className="track"><div style={{width: number / exam.orders.length * 100 + '%'}}/></div>
       </div>
       <button className="soft" onClick={() => {setGame({...game, testing:false}); show('progress')}}><Pause/>Pause</button>
     </header>

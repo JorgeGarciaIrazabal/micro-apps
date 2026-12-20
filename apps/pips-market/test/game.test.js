@@ -1,5 +1,5 @@
 import { adventure, chapters } from '../src/adventure.js'
-import { examSize, readyToLock, score, startTest, submitTest } from '../src/exam.js'
+import { examSize, readyToLock, resultTone, score, startTest, submitTest } from '../src/exam.js'
 import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -289,6 +289,8 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   const wrong = game.exam.orders[0].skill === 'pay' ? [1] : ['apple']
   game = submitTest({...game, exam:{...game.exam, items:wrong}}, 0)
   assert.equal(game.exam.answers[0].correct, false)
+  assert.equal(game.exam.answers[0].review.question, game.exam.orders[0].prompt)
+  assert.ok(game.exam.answers[0].review.lesson)
   assert.equal(submitTest(game, 0), game)
   const paused = JSON.parse(JSON.stringify({...game, testing:false, mode:'Expert'}))
   assert.equal(submitTest(paused, 1), paused)
@@ -300,7 +302,7 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   }
   assert.equal(game.testing, false)
   assert.equal(game.exam, null)
-  assert.equal(score(game.tests[day].answers), 4)
+  assert.equal(score(game.tests[day].answers), examSize - 1)
   assert.deepEqual(game.results, before)
   assert.equal(startTest(game), game)
   assert.equal(submitTest(game,4), game)
@@ -309,7 +311,7 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   assert.equal(startTest(tomorrow), tomorrow)
 })
 
-test('each test uses five practiced skills and levels even after a difficulty change, and accepts complete answers', () => {
+test('each test uses six practiced skills and levels even after a difficulty change, and accepts complete answers', () => {
   for (const mode of ['Practice','Stretch','Expert']) {
     for (let d=1;d<=31;d++) {
       const day = localDay(new Date(2026,0,d))
@@ -398,4 +400,24 @@ test('one story level per completed day, with new picnic rules and reachable sol
     const timer = startOrder(game,total - 2).order
     assert.ok(timer.target > 0 && timer.target <= 60)
   }
+})
+
+test('six-question results use the requested mistake thresholds', () => {
+  assert.equal(examSize, 6)
+  const tones = ['green','green','neutral','neutral','red','red','red']
+  for (const [missed, tone] of tones.entries()) {
+    assert.equal(resultTone(Array.from({length:6}, (_,i) => ({correct:i >= missed}))), tone)
+  }
+})
+
+test('a saved five-question test finishes at its original length', () => {
+  const day = localDay()
+  let game = startTest(finishDaily(newDay(null, day)))
+  game.exam.orders = game.exam.orders.slice(0,5)
+  for (let i = 0; i < 5; i++) {
+    game = submitTest({...game, exam:{...game.exam, items:solve(game.exam.orders[i])}}, i, day)
+  }
+  assert.equal(game.testing, false)
+  assert.equal(game.tests[day].answers.length, 5)
+  assert.equal(score(game.tests[day].answers), 5)
 })

@@ -47,6 +47,15 @@
 .testResult { font-size:.88em; justify-content:start; padding:.26em 0 }
 .testResult small { margin-left:auto }
 .testResult .lucide-x { color:#bb4927 }
+.testSummary.result-green, .pastScore.result-green { background:#d9f5da; color:#18562c }
+.testSummary.result-neutral, .pastScore.result-neutral { background:#fff1d6; color:#69471b }
+.testSummary.result-red, .pastScore.result-red { background:#ffe3e0; color:#802921 }
+.result-red .testTitle strong { background:#9c352e }
+.result-neutral .testTitle strong { background:#745021 }
+.result-green .testTitle strong { background:#28733c }
+.pastScore { border-radius:.5em; padding:.2em .4em; text-decoration:underline }
+.mistakeReview { background:#fffaf1; color:#523a28; border-radius:.6em; text-align:left; padding:.5em .7em; margin:.2em 0 .6em; font-size:.9em }
+.mistakeReview summary { cursor:pointer; font-weight:600 }
 .testing .green:disabled { opacity:.65; filter:grayscale(.85) }
 .testing .meter { left:50% }
 .testing footer > span { font-weight:600; white-space:nowrap }

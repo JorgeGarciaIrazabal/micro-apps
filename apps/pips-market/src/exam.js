@@ -1,9 +1,16 @@
 import { check, localDay, skillOrder } from './data.js'
 import { dailyTotal } from './schedule.js'
 
-export const examSize = 5
+import { reviewMistake } from './review.js'
+
+export const examSize = 6
 export const testReady = game => game.results.filter(r => r.day === game.day).length >= dailyTotal(game)
 export const score = answers => answers.filter(a => a.correct).length
+
+export function resultTone(answers) {
+  const missed = answers.length - score(answers)
+  return missed <= 1 ? 'green' : missed <= 3 ? 'neutral' : 'red'
+}
 
 // Freeze the whole test, including difficulty, at the first start. Keep its
 // answers out of order results so they never earn stars or change the picnic.
@@ -27,7 +34,7 @@ export function startTest(game) {
     const lesson = lessons.findLast(r => r.skill === skill)
     if (lesson) selected.push(lesson)
   }
-  // Older saved days may have a different mix of exercises.
+  // Fill the remaining spots with other skills from the same day.
   for (const lesson of lessons) {
     if (selected.length === examSize) break
     if (!selected.some(r => r.skill === lesson.skill)) selected.push(lesson)
@@ -53,8 +60,11 @@ export function submitTest(game, number, day = localDay()) {
   const order = exam.orders[number]
   if (!readyToLock(order, exam.items)) return game
   const {skill, level} = order
-  const answers = [...exam.answers, {skill, level, correct:!check(order, exam.items)}]
-  if (answers.length === examSize) {
+  const correct = !check(order, exam.items)
+  const answer = {skill, level, correct}
+  if (!correct) answer.review = reviewMistake(order, exam.items)
+  const answers = [...exam.answers, answer]
+  if (answers.length === exam.orders.length) {
     const tests = {...game.tests, [day]:{mode:exam.mode, answers}}
     return {...game, testing:false, exam:null, tests}
   }

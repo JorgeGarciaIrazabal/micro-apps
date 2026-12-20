@@ -1,8 +1,8 @@
 import Memory from './Memory.jsx'
-import { TestSummary } from './Test.jsx'
+import { TestResults, TestSummary } from './Test.jsx'
 import { adventure, chapters } from './adventure.js'
-import { score, startTest } from './exam.js'
-import { useRef, useEffect } from 'react'
+import { resultTone, score, startTest } from './exam.js'
+import { useRef, useEffect, useState } from 'react'
 import { ArrowRight, Check, X, LockKeyhole, Volume2 } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
 import Market, { Stars } from './Market.jsx'
@@ -30,6 +30,7 @@ function Story({game, map = false}) {
 }
 
 function Progress({game, setMode, start}) {
+  const [reviewDay, setReviewDay] = useState(null)
   const {results, day} = game
   const dates = [...new Set([day, ...results.map(r => r.day)])].sort().reverse()
   const count = results.filter(r => r.day === day).length
@@ -86,9 +87,10 @@ function Progress({game, setMode, start}) {
         return <tr key={date}><td>{date === day ? 'Today' : new Date(date + 'T12:00').toLocaleDateString('en', {month:'short', day:'numeric'})}</td>
           <td>{rows.length}</td><td>{clean(rows)} / {rows.length}</td>
           <td>{picnic.length ? clean(picnic) + ' / ' + picnic.length : '—'}</td>
-          <td>{test ? score(test.answers) + ' / ' + test.answers.length : '—'}</td></tr>
+          <td>{test ? <button className={'pastScore result-' + resultTone(test.answers)} aria-expanded={reviewDay === date} onClick={() => setReviewDay(reviewDay === date ? null : date)}>{score(test.answers)} / {test.answers.length}</button> : '—'}</td></tr>
       })}</tbody>
     </table>
+    {game.tests?.[reviewDay] && <TestResults key={reviewDay} test={game.tests[reviewDay]}/>}
     <p className="fine">Picnic scores count first tries without hints. Test scores count locked answers only. Progress stays in this browser.</p>
   </>
 }
