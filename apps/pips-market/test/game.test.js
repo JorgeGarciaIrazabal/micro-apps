@@ -4,7 +4,8 @@ import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { check, skillOrder, makeOrder, levelFor, skills, total, practiceSize, localDay } from '../src/data.js'
-import { newDay, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame } from '../src/game.js'
+import { newDay, resetProgress, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame } from '../src/game.js'
+import { newMarket } from '../src/market.js'
 import { spelling, wordOrder, picture } from '../src/words.js'
 import { dailyTotal, legacyTotal, roundSize } from '../src/schedule.js'
 
@@ -420,4 +421,34 @@ test('a saved five-question test finishes at its original length', () => {
   assert.equal(game.testing, false)
   assert.equal(game.tests[day].answers.length, 5)
   assert.equal(score(game.tests[day].answers), 5)
+})
+
+test('clearing progress erases history, tests, story level, and rewards while keeping preferences', () => {
+  const day = '2026-06-02'
+  let game = changeMode(newDay(null, '2026-06-01'), 'Expert')
+  game = finishDaily(game)
+  game = startTest(game)
+  for (let i = 0; i < examSize; i++) {
+    game = submitTest({...game, exam:{...game.exam, items:solve(game.exam.orders[i])}}, i, '2026-06-01')
+  }
+  game = newDay({...game, sound:false, read:true, pin:2, market:{...game.market, today:2, letters:3, paid:{lantern:3}, layout:{lantern:0}, night:true}}, day)
+  game = advance(finishOrder(game))
+  game = {...game, rested:true, exam:{mode:'Expert', orders:[], answers:[], items:[]}, testing:false}
+  assert.equal(adventure(game).level, 2)
+
+  const fresh = resetProgress(game, day)
+  assert.equal(fresh.day, day)
+  assert.equal(fresh.index, 0)
+  assert.equal(fresh.step, 'play')
+  assert.deepEqual(fresh.results, [])
+  assert.deepEqual(fresh.tests, {})
+  assert.deepEqual(fresh.market, newMarket())
+  assert.equal(fresh.pin, null)
+  assert.equal(fresh.exam, undefined)
+  assert.equal(fresh.testing, undefined)
+  assert.equal(fresh.rested, undefined)
+  assert.equal(adventure(fresh).level, 1)
+  assert.equal(fresh.mode, 'Expert')
+  assert.equal(fresh.sound, false)
+  assert.equal(fresh.read, true)
 })

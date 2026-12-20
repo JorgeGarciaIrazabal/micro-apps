@@ -39,6 +39,10 @@ export function newDay(previous, day = localDay()) {
   }, 0)
 }
 
+export function resetProgress(game, day = localDay()) {
+  return newDay({ mode: game?.mode, sound: game?.sound, read: game?.read }, day)
+}
+
 export function loadGame() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey))

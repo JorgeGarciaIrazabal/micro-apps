@@ -56,6 +56,24 @@
 .pastScore { border-radius:.5em; padding:.2em .4em; text-decoration:underline }
 .mistakeReview { background:#fffaf1; color:#523a28; border-radius:.6em; text-align:left; padding:.5em .7em; margin:.2em 0 .6em; font-size:.9em }
 .mistakeReview summary { cursor:pointer; font-weight:600 }
+.resetLink { color:#9c352e; font-size:.86em }
+.resetConfirm {
+  margin:.85em auto 0;
+  padding:.75em .9em;
+  border-radius:1em;
+  background:#ffe3e0;
+  color:#802921;
+  font-size:.86em;
+}
+.resetConfirm p { margin:0 0 .7em }
+.resetActions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.55em }
+.resetActions button { margin:0; padding:.5em 1em; border-radius:2em; font-weight:600; white-space:nowrap }
+.danger {
+  background:linear-gradient(#d85c4f,#b33d32);
+  color:white;
+  border:2px solid #962f26;
+  box-shadow:inset 0 2px 0 #ffffff3d, 0 3px 0 #7b241d, 0 6px 12px #79390d38;
+}
 .testing .green:disabled { opacity:.65; filter:grayscale(.85) }
 .testing .meter { left:50% }
 .testing footer > span { font-weight:600; white-space:nowrap }

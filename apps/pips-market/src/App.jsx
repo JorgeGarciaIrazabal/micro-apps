@@ -11,7 +11,7 @@ import { catalog, wallet } from './market.js'
 import { stages, stageFor } from './recipes.js'
 import { check, hint, localDay, praise } from './data.js'
 import { dailyTotal, roundSize, total } from './schedule.js'
-import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, storageKey } from './game.js'
+import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, resetProgress, storageKey } from './game.js'
 
 function Header({game, show, toggleSound}) {
   const {index, step, sound} = game
@@ -126,6 +126,12 @@ export default function App() {
     stopReading()
     setPanel(name)
   }
+  function clearProgress() {
+    try { localStorage.removeItem(storageKey) } catch { /* Storage may be unavailable in private windows. */ }
+    show(null)
+    setFeedback('')
+    setGame(prev => resetProgress(prev))
+  }
   function change(updated, revert = false) {
     if (step !== 'play') return
     if (sound) chime([updated.length > items.length ? 480 + updated.length * 35 : 330])
@@ -225,7 +231,7 @@ export default function App() {
       {Array.from({length:32}, (_, i) => <i key={i} style={{left: i * 3.2 + '%', animationDelay:(i % 7) * 0.08 + 's'}}/>)}
     </div>}
     {(panel || step === 'break' || step === 'reward') &&
-      <Panels game={game} setGame={setGame} panel={panel} close={() => show(null)} show={show} next={next} listen={listen}
+      <Panels game={game} setGame={setGame} panel={panel} close={() => show(null)} show={show} next={next} listen={listen} clearProgress={clearProgress}
         setMode={mode => setGame(changeMode(game, mode))}
         pick={recipe => setGame({...game, trip:{...game.trip, recipe}})}
         pin={i => setGame({...game, pin: game.pin === i ? null : i})}/>}

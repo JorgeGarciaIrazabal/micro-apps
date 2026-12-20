@@ -29,9 +29,14 @@ function Story({game, map = false}) {
   </section>
 }
 
-function Progress({game, setMode, start}) {
+function Progress({game, setMode, start, clearProgress}) {
   const [reviewDay, setReviewDay] = useState(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const confirmBox = useRef(null)
   const {results, day} = game
+  useEffect(() => {
+    if (confirmClear) confirmBox.current?.scrollIntoView({block:'nearest'})
+  }, [confirmClear])
   const dates = [...new Set([day, ...results.map(r => r.day)])].sort().reverse()
   const count = results.filter(r => r.day === day).length
   const goal = dailyTotal(game)
@@ -92,6 +97,13 @@ function Progress({game, setMode, start}) {
     </table>
     {game.tests?.[reviewDay] && <TestResults key={reviewDay} test={game.tests[reviewDay]}/>}
     <p className="fine">Picnic scores count first tries without hints. Test scores count locked answers only. Progress stays in this browser.</p>
+    {confirmClear ? <div ref={confirmBox} className="resetConfirm" role="alertdialog" aria-label="Confirm clearing progress">
+      <p>Erase all orders, test results, story progress, and rewards in this browser? You’ll start again at Level 1.</p>
+      <div className="resetActions">
+        <button className="soft" onClick={() => setConfirmClear(false)}>Keep progress</button>
+        <button className="danger" onClick={clearProgress}>Yes, clear progress</button>
+      </div>
+    </div> : <button className="extra resetLink" onClick={() => setConfirmClear(true)}>Clear progress</button>}
   </>
 }
 
@@ -111,7 +123,7 @@ function Album({game, earned, pin}) {
   </>
 }
 
-export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick}) {
+export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick, clearProgress}) {
   const dialog = useRef(null)
   const {step, index, day, results} = game
   const goal = dailyTotal(game)
@@ -141,7 +153,7 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
     <div className="sheet" id="panel">
       {panel && <button className="close" aria-label="Close" onClick={close}><X/></button>}
       {mode === 'decorate' && <Market game={game} setGame={setGame}/>}
-      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start}/>}
+      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start} clearProgress={clearProgress}/>}
       {mode === 'book' && <Cookbook game={game} pick={index < roundSize ? pick : null}/>}
       {mode === 'stickers' && <Album game={game} earned={earned} pin={pin}/>}
       {mode === 'memory' && <Memory game={game} level={adventure(game).level} finish={() => setGame({...game, rested:true})}/>}
