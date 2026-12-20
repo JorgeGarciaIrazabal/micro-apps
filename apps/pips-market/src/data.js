@@ -2,6 +2,9 @@ import { lineup, deal } from './challenges.js'
 import { cookingCheck } from './recipes.js'
 import { spelling, wordHint, wordOrder } from './words.js'
 import { fruitStory, moneyStory } from './stories.js'
+import { legacyTotal, roundSize, total } from './schedule.js'
+
+export { roundSize, total }
 
 export const fruits = ['apple', 'pear', 'strawberry']
 export const treats = ['cookie', 'donut', 'croissant']
@@ -26,15 +29,18 @@ export const skills = {
   deal: 'Comparing deals',
 }
 // Keep saved positions, breaks and sticker milestones on the same five-order cycle.
-const rounds = [
+const legacyRounds = [
   ['finish', 'spell', 'share', 'read', 'pay'],
   ['pack', 'pattern', 'read', 'lineup', 'finish'],
   ['pay', 'spell', 'pack', 'deal', 'pack'],
 ]
+const rounds = [
+  legacyRounds[0],
+  ['pack', 'pack', 'pattern', 'lineup', 'finish'],
+  ['pay', 'deal', 'read', 'pack', 'share'],
+]
 const math = ['pay', 'finish']
-export const roundSize = rounds[0].length
-export const practiceSize = rounds.length * roundSize
-export const total = practiceSize + roundSize
+export const practiceSize = total - roundSize
 
 export const breaks = [
   'Find 6 little things. Can you share them fairly between two people? What if one more person joins?',
@@ -77,29 +83,29 @@ export function levelFor(results, skill, mode = 'Stretch') {
   return recent.length >= 2 && independent < 2 ? 1 : 2
 }
 
-export function makeOrder(day, index, results, mode = 'Stretch') {
+export function makeOrder(day, index, results, mode = 'Stretch', goal = total) {
   const seed = Number(day.replaceAll('-', ''))
   const round = Math.floor(index / roundSize)
   const visit = index % roundSize
   const offset = (seed + round) % math.length
-  const sequence = rounds[round] ?? [math[offset], 'read', 'pack', 'spell', 'share']
+  const schedule = goal === legacyTotal ? legacyRounds : rounds
+  const sequence = schedule[round] ?? [math[offset], 'read', 'pack', 'spell', 'share']
   if (round === 0 && visit > 0) {
     const slot = 1 + (visit - 1 + seed) % (roundSize - 1)
     return skillOrder(sequence[slot], day, index, results, mode)
   }
-  // Rotate the four open slots around the fixed shop and kitchen tasks.
-  const slots = [6, 8, 12, 13]
+  // Rotate the open slots around the fixed shop and kitchen tasks.
+  const slots = goal === legacyTotal ? [6, 8, 12, 13] : [6, 7, 8, 11, 12]
   const slot = slots.indexOf(index)
   const rotated = slots[(slot + seed) % slots.length]
-  const skill = slot < 0 ? sequence[visit] : rounds[Math.floor(rotated / roundSize)][rotated % roundSize]
+  const skill = slot < 0 ? sequence[visit] : schedule[Math.floor(rotated / roundSize)][rotated % roundSize]
   return skillOrder(skill, day, index, results, mode)
 }
 
-export function skillOrder(skill, day, index, results, mode) {
+export function skillOrder(skill, day, index, results, mode, {level = levelFor(results, skill, mode), lessonIndex = index} = {}) {
   const seed = Number(day.replaceAll('-', ''))
-  const round = Math.floor(index / roundSize)
+  const round = Math.floor(lessonIndex / roundSize)
   const rand = randomFrom(seed + 7919 * index)
-  const level = levelFor(results, skill, mode)
   const first = results.length === 0 && index === 0
   const a = first ? 0 : rand(3)
   const b = first ? 1 : (a + 1 + rand(2)) % 3

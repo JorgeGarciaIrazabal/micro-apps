@@ -1,7 +1,8 @@
-import { check, localDay, skillOrder, total } from './data.js'
+import { check, localDay, skillOrder } from './data.js'
+import { dailyTotal } from './schedule.js'
 
 export const examSize = 5
-export const testReady = game => game.results.filter(r => r.day === game.day).length >= total
+export const testReady = game => game.results.filter(r => r.day === game.day).length >= dailyTotal(game)
 export const score = answers => answers.filter(a => a.correct).length
 
 // Freeze the whole test, including difficulty, at the first start. Keep its
@@ -10,12 +11,31 @@ export function startTest(game) {
   if (!testReady(game) || game.tests?.[game.day]) return game
   if (game.exam) return {...game, testing:true}
   const day = Number(game.day.replaceAll('-', ''))
-  const skills = [
-    ['finish','pay'][day % 2], 'read', ['pattern','lineup','deal'][day % 3],
-    'spell', ['share','pack','deal','lineup'][day % 4],
-  ]
-  if (skills[4] === skills[2]) skills[4] = 'pack'
-  const orders = skills.map((skill,i) => skillOrder(skill, game.day, 100 + i, game.results, game.mode))
+  const goal = dailyTotal(game)
+  // Use today's completed core orders, at their practiced levels. Checkout and
+  // serving the recipe use different rules from the ordinary money/plate tasks.
+  const dailyResults = game.results.filter(r => r.day === game.day).slice(0, goal)
+  const lessons = dailyResults
+    .map((result, index) => ({...result, index}))
+    .filter(r => !r.dish && r.index !== 9 && !['shop','mix','timer'].includes(r.skill))
+  const groups = [['finish','pay'], ['read'], ['pattern','lineup','deal'], ['spell'], ['share','pack']]
+  const selected = []
+  for (const group of groups) {
+    const options = group.filter(skill => lessons.some(r => r.skill === skill))
+    if (!options.length) continue
+    const skill = options[day % options.length]
+    const lesson = lessons.findLast(r => r.skill === skill)
+    if (lesson) selected.push(lesson)
+  }
+  // Older saved days may have a different mix of exercises.
+  for (const lesson of lessons) {
+    if (selected.length === examSize) break
+    if (!selected.some(r => r.skill === lesson.skill)) selected.push(lesson)
+  }
+  if (selected.length !== examSize) return game
+  const history = game.results.filter(r => r.day !== game.day).concat(dailyResults)
+  const orders = selected.map(({skill, level, index}, i) => skillOrder(skill, game.day, 100 + i, history, game.mode,
+    {level, lessonIndex:index}))
   return {...game, testing:true, exam:{mode:game.mode, orders, answers:[], items:orders[0].initial}}
 }
 

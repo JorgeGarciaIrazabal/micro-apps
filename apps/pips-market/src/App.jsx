@@ -9,20 +9,22 @@ import Panels from './Panels.jsx'
 import { MarketEdges, Stars } from './Market.jsx'
 import { catalog, wallet } from './market.js'
 import { stages, stageFor } from './recipes.js'
-import { check, hint, localDay, praise, roundSize, total } from './data.js'
+import { check, hint, localDay, praise } from './data.js'
+import { dailyTotal, roundSize, total } from './schedule.js'
 import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, storageKey } from './game.js'
 
 function Header({game, show, toggleSound}) {
   const {index, step, sound} = game
-  const bonus = index >= total
-  const goal = bonus ? roundSize : total
+  const dayGoal = dailyTotal(game)
+  const bonus = index >= dayGoal
+  const goal = bonus ? roundSize : dayGoal
   const position = bonus ? index % roundSize : index
   const done = position + (step === 'play' ? 0 : 1)
-  const stage = stages[stageFor(index)]
+  const stage = stages[stageFor(index, dayGoal)]
   return <header>
     <h1><Art icon name="stall"/>Pip’s Market</h1>
     <button className="meter" onClick={() => show('progress')} aria-label={'Daily progress, ' + done + ' of ' + goal + ' orders completed'}>
-      <span>{stage} · {index % roundSize + 1}/5</span>
+      <span>{stage} · {index % roundSize + 1}/{roundSize}</span>
       <div className="track"><div style={{width: done / goal * 100 + '%'}}/></div>
       <Art icon name="gift"/>
     </button>
@@ -63,8 +65,10 @@ export default function App() {
   const wish = catalog.find(entry => entry.id === game.market.wish)
   const matching = choosingEquation(game)
   const story = adventure(game)
+  const goal = dailyTotal(game)
   const opening = solved && index === 0
-  const prompt = opening ? story.text : solved ? praise(order, items) : order.prompt
+  const storyMoment = opening || (solved && goal === total && index === goal - 2)
+  const prompt = storyMoment ? story.text : solved ? praise(order, items) : order.prompt
 
   useEffect(() => {
     if (!sound || game.testing || panel) return
@@ -110,7 +114,7 @@ export default function App() {
       prev.order === order && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined)
   }
   function readOrder() {
-    const request = solved ? (opening ? praise(order, items) + ' ' + prompt : prompt) : requestFor(game)
+    const request = solved ? (storyMoment ? praise(order, items) + ' ' + prompt : prompt) : requestFor(game)
     listen(feedback ? request + ' ' + feedback : request, !solved && order.skill === 'read')
   }
   function toggleSound() {
@@ -147,16 +151,17 @@ export default function App() {
     }
     const problem = check(order, items)
     if (problem) return help(problem, false)
+    const updated = complete(game)
     if (sound) chime([523, 659, 784, 1047])
     if (read) {
       // Keep automatic celebrations short. Read aloud still gives the full solution.
-      if (index === 0) say(story.text)
+      if (index === 0 || (goal === total && index === goal - 2)) say(adventure(updated).text)
       else if (order.equation) say('You got it!')
       else if (order.skill === 'spell') say('My sign is ready!')
       else if (order.skill === 'read') say('Great reading!')
       else say(praise(order, items))
     }
-    setGame(complete(game))
+    setGame(updated)
     setFeedback('')
   }
   function next(recipe) {
@@ -174,8 +179,8 @@ export default function App() {
 
   return <main className={solved ? 'success' : ''}>
     <Header game={game} show={show} toggleSound={toggleSound}/>
-    <section className={'scene stage' + stageFor(index) + (game.market.night ? ' night' : '')}>
-      {index < total && <button className="chapterLink" onClick={() => show('progress')}>
+    <section className={'scene stage' + stageFor(index, goal) + (game.market.night ? ' night' : '')}>
+      {index < goal && <button className="chapterLink" onClick={() => show('progress')}>
         <Art icon name={story.art}/>Level {story.level} · {story.title}
       </button>}
       <MarketEdges market={game.market} show={show}/>
@@ -199,7 +204,7 @@ export default function App() {
             <Art name={wish.id}/>{wish.name} · {wallet(game).available >= wish.price ? 'Ready!' : (wish.price-wallet(game).available) + ' stars to go'}
           </button>}
           {opening && order.equation && !wish && <span className="firstSum">{order.equation.answer.replace('?', order.target)}</span>}
-          <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= total ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
+          <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= goal ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
         </> : <>
           <div className="tools">
             <button className="soft" onClick={() => help(matching ? order.equation.clue : hint(order, items), true)} aria-label="Hint"><Lightbulb/><span>Hint</span></button>

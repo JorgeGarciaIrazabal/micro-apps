@@ -1,4 +1,5 @@
 import { equation } from './stories.js'
+import { legacyTotal, roundSize, total } from './schedule.js'
 
 // Each card gives amounts for one batch. The final ingredient is the topping.
 export const recipes = [
@@ -11,7 +12,9 @@ export const recipes = [
 ]
 export const labels = { flour:'Flour', milk:'Milk', egg:'Eggs', butter:'Butter', honey:'Honey', chocolate:'Chocolate', apple:'Apples', strawberry:'Berries', pear:'Pears' }
 export const stages = ['Stall', 'Market', 'Kitchen', 'Picnic']
-export const stageFor = index => index < 20 ? Math.floor(index / 5) : [1,1,2,2,3][index % 5]
+export const dailyStages = goal => goal === legacyTotal ? stages : ['Stall', 'Market', 'Kitchen & Picnic']
+export const stageFor = (index, goal = total) => index >= goal ? [1,1,2,2,3][index % roundSize]
+  : index === goal - 1 ? 3 : Math.floor(index / roundSize)
 export const recipeFor = trip => recipes.find(r => r.id === trip.recipe)
 export const servings = results => results.filter(row => row.dish).length
 export const unlocked = results => Math.min(recipes.length, 2 + servings(results))
@@ -31,8 +34,10 @@ function list(trip, mode) {
   return { recipe, batches, prices, pantry, amounts }
 }
 
-export function recipeOrder(index, base, trip, mode, level = 1) {
-  const step = index < 20 ? index : [5,9,10,14,19][index % 5]
+export function recipeOrder(index, base, trip, mode, level = 1, goal = total) {
+  const step = index >= goal ? [5,9,10,14,19][index % roundSize]
+    : goal === total && index === 13 ? 14
+    : goal === total && index === 14 ? 19 : index
   const common = {friend:base.friend, initial:[], level:base.level}
   const {recipe, batches, prices, pantry, amounts} = trip.list ?? list(trip, mode)
   const bag = trip.bag ?? amounts

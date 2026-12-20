@@ -4,13 +4,17 @@ import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { check, skillOrder, makeOrder, levelFor, skills, total, practiceSize, localDay } from '../src/data.js'
-import { newDay, startOrder, complete, advance, matchEquation, choosingEquation, changeMode } from '../src/game.js'
+import { newDay, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame } from '../src/game.js'
 import { spelling, wordOrder, picture } from '../src/words.js'
+import { dailyTotal, legacyTotal, roundSize } from '../src/schedule.js'
 
 const copies = (n, item) => Array(n).fill(item)
 
 function solve(o) {
   switch (o.skill) {
+    case 'shop': return o.recipe.parts.flatMap((id, i) => copies(o.amounts[i], id))
+    case 'mix': return o.recipe.parts
+    case 'timer': return [o.target]
     case 'lineup': return o.target
     case 'deal': return [o.answer]
     case 'pack': return o.z ? [...copies(o.n, o.x), ...copies(o.m, o.y), ...copies(o.extra, o.z)] : o.target ? [...copies(o.target - 1, o.x), o.y] : [...copies(o.n, o.x), ...copies(o.m, o.y)]
@@ -43,6 +47,21 @@ function solve(o) {
       return coins
     }
   }
+}
+
+function finishOrder(game, overrides = {}) {
+  if (choosingEquation(game)) game = matchEquation({...game, items:[game.order.equation.answer]})
+  const items = solve(game.order)
+  assert.equal(check(game.order, items), '', game.order.prompt)
+  return complete({...game, items, ...overrides})
+}
+
+function finishDaily(game, count = dailyTotal(game)) {
+  for (let i = 0; i < count; i++) {
+    game = advance(finishOrder(game))
+    if (game.step === 'break') game = advance(game)
+  }
+  return game
 }
 
 test('daily orders have reachable solutions at all six levels', () => {
@@ -96,9 +115,9 @@ test('different valid strategies work and wrong totals or imbalances are caught'
 
 test('one daily challenge, distinct help records, bonus play and a fresh local day', () => {
   let game = newDay(null, '2026-02-28')
-  for (let i=0; i<25; i++) {
-    if (choosingEquation(game)) game = matchEquation({...game, items:[game.order.equation.answer]})
-    game = complete({...game, tries: i===15 ? 1 : 0, helped: i===19})
+  assert.equal(total, 15)
+  for (let i=0; i<total + roundSize; i++) {
+    game = finishOrder(game, {tries: i===practiceSize ? 1 : 0, helped: i===total-1})
     assert.equal(game.results.length, i+1)
     game = advance(game)
     if ((i+1)%5===0) {
@@ -109,14 +128,15 @@ test('one daily challenge, distinct help records, bonus play and a fresh local d
   const test = game.results.filter(row => row.test)
   assert.equal(test.length, 5)
   assert.equal(new Set(test.map(row => row.skill)).size, 5)
-  assert.ok(test.some(row => row.skill === 'read'))
-  assert.ok(test.some(row => row.skill === 'spell'))
-  assert.deepEqual([...new Set(game.results.slice(0, practiceSize).map(row => row.skill))].sort(), Object.keys(skills).sort())
+  assert.ok(test.some(row => row.skill === 'mix'))
+  assert.ok(test.some(row => row.skill === 'timer'))
+  assert.ok(test.at(-1).dish)
+  assert.deepEqual([...new Set(game.results.slice(0, total).map(row => row.skill))].sort(), Object.keys(skills).sort())
   assert.equal(test.filter(row => row.clean).length, 3)
   assert.equal(game.results.filter(row => row.reward).length, 2)
   const morning = newDay(game, '2026-03-01')
   assert.equal(morning.index, 0)
-  assert.equal(morning.results.length, 25)
+  assert.equal(morning.results.length, total + roundSize)
   assert.equal(morning.step, 'play')
   assert.equal(morning.tries, 0)
 })
@@ -198,8 +218,7 @@ test('difficulty sticks between days, preserves active orders and gives a mixed 
     const orders = Array.from({length:total}, (_, i) => makeOrder(day,i,[]))
     assert.ok(orders.every(o => o.level === 5))
     assert.ok(orders.filter(o => o.equation).length >= 4)
-    assert.ok(orders.slice(practiceSize).some(o => o.equation))
-    assert.equal(orders.filter(o => o.passage).length, 3)
+    assert.equal(orders.filter(o => o.passage).length, 2)
   }
 })
 
@@ -208,7 +227,7 @@ test('all six recipe trips are affordable, survive a reload and unlock the next 
     let game = changeMode(newDay(null, '2026-12-15'), mode)
     for (const recipe of recipes) {
       assert.ok(unlocked(game.results) > recipes.indexOf(recipe))
-      game = advance({...game, step:'reward', index:19 + 5 * recipes.indexOf(recipe)}, recipe.id)
+      game = advance({...game, step:'reward', index:total - 1 + roundSize * recipes.indexOf(recipe)}, recipe.id)
       assert.equal(game.trip.cash, 30)
       const shop = game.order
       assert.equal(shop.skill, 'shop')
@@ -260,10 +279,10 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   const day = localDay()
   let game = newDay(null, day)
   assert.equal(startTest(game), game)
-  game.results = copies(total - 1, {day, skill:'pay', clean:true})
+  game = finishDaily(game, total - 1)
   assert.equal(startTest(game), game)
-  game.results.push({day, skill:'share', reward:true})
-  const before = structuredClone(game.results)
+  game = advance(finishOrder(game))
+  const before = JSON.parse(JSON.stringify(game.results))
   game = startTest(game)
   assert.equal(game.exam.orders.length, examSize)
   assert.equal(submitTest(game, 0), game)
@@ -290,15 +309,19 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   assert.equal(startTest(tomorrow), tomorrow)
 })
 
-test('each test uses five different skills and accepts complete answers in every mode', () => {
+test('each test uses five practiced skills and levels even after a difficulty change, and accepts complete answers', () => {
   for (const mode of ['Practice','Stretch','Expert']) {
     for (let d=1;d<=31;d++) {
       const day = localDay(new Date(2026,0,d))
-      const results = copies(total, {day, skill:'mix'})
-      let game = startTest({...newDay(null, day), mode, results})
+      let daily = changeMode(newDay(null, day), mode)
+      daily = finishDaily(daily)
+      assert.deepEqual([...new Set(daily.results.map(r => r.skill))].sort(), Object.keys(skills).sort())
+      // A parent can change the next day's difficulty before starting the test.
+      let game = startTest({...daily, mode: mode === 'Expert' ? 'Practice' : 'Expert'})
       const orders = game.exam.orders
       assert.equal(new Set(orders.map(o => o.skill)).size, examSize)
       for (const [i,o] of orders.entries()) {
+        assert.ok(daily.results.some(r => r.day === day && r.skill === o.skill && r.level === o.level), o.prompt)
         assert.equal(readyToLock(o,o.initial),false)
         const items = solve(o)
         assert.ok(readyToLock(o,items), o.prompt)
@@ -306,6 +329,36 @@ test('each test uses five different skills and accepts complete answers in every
       }
       assert.equal(score(game.tests[day].answers),examSize)
     }
+  }
+})
+
+test('existing market trips keep their route and the next day has three rounds', () => {
+  const day = localDay()
+  const legacy = newDay(null, day)
+  delete legacy.dailyTotal
+  let game = finishDaily(legacy, roundSize + 1)
+  const storage = globalThis.localStorage
+  globalThis.localStorage = {getItem: () => JSON.stringify(game)}
+  try {
+    game = loadGame()
+    assert.equal(dailyTotal(game), legacyTotal)
+    for (let i = game.index; i < legacyTotal; i++) {
+      game = advance(finishOrder(game))
+      if (game.step === 'break') game = advance(game)
+    }
+    assert.equal(game.step, 'reward')
+    assert.equal(game.results.length, legacyTotal)
+    assert.ok(game.results.at(-1).dish)
+    assert.equal(startTest(game).exam.orders.length, examSize)
+    const next = newDay(game, '2099-01-01')
+    assert.equal(dailyTotal(next), total)
+    assert.equal(next.results.length, legacyTotal)
+    const early = newDay(null, day)
+    delete early.dailyTotal
+    game = early
+    assert.equal(dailyTotal(loadGame()), total)
+  } finally {
+    globalThis.localStorage = storage
   }
 })
 
@@ -327,6 +380,8 @@ test('one story level per completed day, with new picnic rules and reachable sol
   const game = newDay(null,'2026-06-01')
   assert.equal(adventure(game).level,1)
   assert.equal(adventure({...game,index:9,step:'break'}).stage,2)
+  assert.equal(adventure({...game,index:13,step:'solved'}).stage,3)
+  assert.equal(adventure({...game,index:14,step:'reward'}).stage,4)
   for (let i=1; i<=chapters.length; i++) {
     const day = localDay(new Date(2026,3,i))
     game.results.push(...copies(2,{reward:true,day,skill:'share'}))
@@ -336,11 +391,11 @@ test('one story level per completed day, with new picnic rules and reachable sol
     assert.equal(story.next, chapters[(i+1)%chapters.length])
     assert.equal(story.beats.length, 5)
     assert.ok(story.beats.every(beat => beat.trim()))
-    const picnic = startOrder(game,19).order
+    const picnic = startOrder(game,total - 1).order
     assert.equal(picnic.target,picnic.counts.reduce((a,b) => a+b))
     assert.ok(picnic.target <= 12)
     assert.equal(check(picnic,solve(picnic)),'')
-    const timer = startOrder(game,14).order
+    const timer = startOrder(game,total - 2).order
     assert.ok(timer.target > 0 && timer.target <= 60)
   }
 })

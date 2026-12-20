@@ -1,3 +1,5 @@
+import { dailyTotal, total, roundSize } from './schedule.js'
+
 // One chapter per completed market day. Bonus meals do not skip story beats.
 export const chapters = [
   {
@@ -190,7 +192,9 @@ export function storyLevel(game) {
 export function adventure(game) {
   const level = storyLevel(game)
   const chapter = (level - 1) % chapters.length
-  const stage = Math.min(4, Math.floor((game.index + (game.step === 'play' ? 0 : 1)) / 5))
+  const done = game.index + (game.step === 'play' ? 0 : 1)
+  const goal = dailyTotal(game)
+  const stage = done >= goal ? 4 : goal === total && done === goal - 1 ? 3 : Math.floor(done / roundSize)
   const story = chapters[chapter]
   return { ...story, level, chapter, stage, text:story.beats[stage], next:chapters[(chapter + 1) % chapters.length] }
 }

@@ -3,6 +3,7 @@ import { ArrowRight, Check, LockKeyhole, Pause, Volume2, X } from 'lucide-react'
 import { Art } from './Cooking.jsx'
 import Counter from './Counter.jsx'
 import { skills } from './data.js'
+import { dailyTotal } from './schedule.js'
 import { examSize, readyToLock, score, submitTest, testReady } from './exam.js'
 import { prepareVoice, spokenPrompt, stopReading } from './voice.js'
 
@@ -14,14 +15,14 @@ export function TestSummary({game, start}) {
       {test ? <strong>{score(test.answers)} / {examSize}</strong> : !ready && <LockKeyhole/>}
     </div>
     {test ? <>
-      <p className="fine">{test.mode} · One try per question</p>
+      <p className="fine">One try per question</p>
       {test.answers.map(({skill,level,correct}) =>
         <div className="testResult" key={skill}>
           {correct ? <Check aria-label="Correct"/> : <X aria-label="Incorrect"/>}
           {skills[skill]} <small>Level {level}</small>
         </div>)}
     </> : <>
-      <p>{ready ? 'Five questions. Lock in each answer once. No hints or retries.' : 'Finish all 20 orders to unlock five questions with one try each.'}</p>
+      <p>{ready ? 'Five questions from today’s lessons. Lock in each answer once. No hints or retries.' : `Finish all ${dailyTotal(game)} orders to unlock five questions from today’s lessons.`}</p>
       {ready && <button className="green" onClick={start}>
         {game.exam ? 'Resume test · ' + game.exam.answers.length + '/' + examSize : 'Start test'} <ArrowRight/>
       </button>}

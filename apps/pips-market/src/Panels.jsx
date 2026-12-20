@@ -7,8 +7,9 @@ import { ArrowRight, Check, X, LockKeyhole, Volume2 } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
 import Market, { Stars } from './Market.jsx'
 import { wallet } from './market.js'
-import { recipeFor, stages, recipes, servings, unlocked } from './recipes.js'
-import { skills, stickers, roundSize, practiceSize, total, levelFor, breaks } from './data.js'
+import { recipeFor, dailyStages, recipes, servings, unlocked } from './recipes.js'
+import { skills, stickers, levelFor, breaks } from './data.js'
+import { dailyTotal, roundSize, total } from './schedule.js'
 
 function Story({game, map = false}) {
   const story = adventure(game)
@@ -32,21 +33,22 @@ function Progress({game, setMode, start}) {
   const {results, day} = game
   const dates = [...new Set([day, ...results.map(r => r.day)])].sort().reverse()
   const count = results.filter(r => r.day === day).length
+  const goal = dailyTotal(game)
   const clean = rows => rows.filter(r => r.clean).length
   const equations = results.filter(r => r.equationClean != null).slice(-10)
   return <>
     <h2>Progress</h2>
-    {count >= total && <TestSummary game={game} start={start}/>}
+    {count >= goal && <TestSummary game={game} start={start}/>}
     <Story game={game} map/>
     <p>Today’s market · 10–15 min</p>
     <div className="rounds">
-      {stages.map((name, i) =>
+      {dailyStages(goal).map((name, i) =>
         <div key={name} className={count >= (i + 1) * roundSize ? 'finished' : ''}>
           {name} <strong>{Math.min(roundSize, Math.max(0, count - i * roundSize))} / {roundSize}</strong>
         </div>)}
     </div>
-    {count < total && <p className="fine">Finish today’s picnic to unlock tomorrow’s story level. After chapter {chapters.length}, the story starts again.</p>}
-    {count < total && <TestSummary game={game} start={start}/>}
+    {count < goal && <p className="fine">Finish today’s picnic to unlock tomorrow’s story level. After chapter {chapters.length}, the story starts again.</p>}
+    {count < goal && <TestSummary game={game} start={start}/>}
     <p className="fine">Star Mail · {game.market.today} of 3 delivered today. Bonus puzzles earn stars separately from order scores.</p>
     <h3>Difficulty</h3>
     <div className="modes">
@@ -110,6 +112,7 @@ function Album({game, earned, pin}) {
 export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick}) {
   const dialog = useRef(null)
   const {step, index, day, results} = game
+  const goal = dailyTotal(game)
   const halfway = step === 'break' && index + 1 === 2 * roundSize
   const mode = panel || (halfway && !game.rested ? 'memory' : step)
   function start() {
@@ -119,7 +122,8 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
   const earned = results.filter(r => r.reward).length
   const sticker = (earned - 1) % stickers.length
   const lastRound = results.slice(-roundSize)
-  const challenge = index + 1 === practiceSize
+  const challenge = index + 1 === goal - roundSize
+  const combined = challenge && goal === total
   const dish = recipeFor(game.trip)
   const newDish = results.at(-1)?.dish && servings(results) <= recipes.length - 2 ? recipes[unlocked(results)-1] : null
   const firstBreak = index + 1 === roundSize
@@ -146,16 +150,17 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
       </>}
       {mode === 'break' && !firstBreak && <>
         <Art name={challenge ? dish.id : 'basket'} className="prize"/>
-        <h2>{challenge ? 'Picnic challenge!' : 'Off to the kitchen!'}</h2>
-        <p>{challenge ? 'Your ' + dish.name.toLowerCase() + ' will be the star of the picnic. Finish 5 orders to earn a sticker!'
+        <h2>{combined ? 'Cook for the picnic!' : challenge ? 'Picnic challenge!' : 'Off to the kitchen!'}</h2>
+        <p>{combined ? 'Make ' + dish.name.toLowerCase() + ' and serve the picnic. Finish 5 orders to earn a sticker!'
+          : challenge ? 'Your ' + dish.name.toLowerCase() + ' will be the star of the picnic. Finish 5 orders to earn a sticker!'
           : 'You have the ingredients and ' + game.trip.cash + '¢ left. Let’s make ' + dish.name.toLowerCase() + '!'}</p>
-        {challenge && <p className="fine">{activity}</p>}
-        <button className="soft" onClick={() => listen(adventure(game).text + (challenge ? ' ' + activity : ''))}><Volume2/>Read aloud</button>
-        <button className="green" onClick={next}>{challenge ? 'Start challenge' : 'Let’s cook'} <ArrowRight/></button>
+        {challenge && !combined && <p className="fine">{activity}</p>}
+        <button className="soft" onClick={() => listen(adventure(game).text + (challenge && !combined ? ' ' + activity : ''))}><Volume2/>Read aloud</button>
+        <button className="green" onClick={next}>{challenge && !combined ? 'Start challenge' : 'Let’s cook'} <ArrowRight/></button>
       </>}
       {mode === 'reward' && <>
-        <h2>{index + 1 === total ? 'Challenge complete!' : 'Bonus complete!'}</h2>
-        {index + 1 === total && <Story game={game}/>}
+        <h2>{index + 1 === goal ? 'Challenge complete!' : 'Bonus complete!'}</h2>
+        {index + 1 === goal && <Story game={game}/>}
         <p className="unlock"><Art name={'sticker'+sticker}/>You earned {stickers[sticker]}!</p>
         {newDish && <p className="unlock"><Art name={newDish.id}/>New recipe unlocked! {newDish.name}</p>}
         <p className="score"><Check/> All 5 served · {lastRound.filter(r => r.clean).length} on your first try without hints</p>
