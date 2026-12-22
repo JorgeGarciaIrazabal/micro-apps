@@ -1,13 +1,13 @@
-import { adventure, chapters } from '../src/adventure.js'
-import { examSize, readyToLock, resultTone, score, startTest, submitTest } from '../src/exam.js'
+import { adventure, chapters, progressLevel } from '../src/adventure.js'
+import { currentTest, examSize, readyToLock, resultTone, score, startTest, submitTest, testReady, testsForDay } from '../src/exam.js'
 import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { check, skillOrder, makeOrder, levelFor, skills, total, practiceSize, localDay } from '../src/data.js'
-import { newDay, resetProgress, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame } from '../src/game.js'
-import { newMarket } from '../src/market.js'
+import { newDay, replayLevel, resetProgress, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame } from '../src/game.js'
+import { newMarket, wallet } from '../src/market.js'
 import { spelling, wordOrder, picture } from '../src/words.js'
-import { dailyTotal, legacyTotal, roundSize } from '../src/schedule.js'
+import { dailyTotal, legacyTotal, roundSize, runResults } from '../src/schedule.js'
 
 const copies = (n, item) => Array(n).fill(item)
 
@@ -451,4 +451,201 @@ test('clearing progress erases history, tests, story level, and rewards while ke
   assert.equal(fresh.mode, 'Expert')
   assert.equal(fresh.sound, false)
   assert.equal(fresh.read, true)
+})
+
+function finishExam(game, day = game.day) {
+  game = startTest(game)
+  assert.equal(game.testing, true)
+  assert.equal(game.exam.orders.length, examSize)
+  for (let i = 0; i < examSize; i++) {
+    game = submitTest({...game, exam:{...game.exam, items:solve(game.exam.orders[i])}}, i, day)
+  }
+  assert.equal(game.testing, false)
+  assert.equal(game.exam, null)
+  return game
+}
+
+test('redoing Level 1 after finishing Day 1 preserves all progress and repeats 3 sets of 5 + test anytime', () => {
+  const day = '2026-06-01'
+  let game = newDay(null, day)
+  const firstPrompt = game.order.prompt
+  game = {...game, pin: 1, market: {...game.market, letters: 3, today: 2, paid: {watering: 3}, layout: {watering: {x:20, y:70, size:15}}, night: true}}
+  game = finishDaily(game)
+  const firstTestOrders = startTest(game).exam.orders.map(o => o.prompt)
+  game = finishExam(game, day)
+  assert.equal(game.results.length, total)
+  assert.equal(wallet(game).earned, total + 9)
+  assert.equal(unlocked(game.results), 3)
+
+  // First redo of Level 1 on the same day.
+  let redo = replayLevel({...game, rested: true}, 1)
+  assert.equal(redo.day, day)
+  assert.equal(redo.run, 1)
+  assert.equal(redo.replayLevel, 1)
+  assert.equal(redo.index, 0)
+  assert.equal(redo.step, 'play')
+  assert.equal(dailyTotal(redo), total)
+  assert.equal(redo.trip.cash, 0)
+  assert.equal(redo.rested, undefined)
+  assert.equal(redo.exam, undefined)
+  assert.equal(redo.testing, undefined)
+  assert.equal(redo.pin, 1)
+  assert.deepEqual(redo.market, game.market)
+  assert.equal(redo.results.length, total)
+  assert.equal(runResults(redo).length, 0)
+  assert.equal(testReady(redo), false)
+  assert.equal(currentTest(redo), null)
+  assert.equal(startTest(redo), redo)
+  assert.equal(adventure(redo).level, 1)
+  assert.notEqual(redo.order.prompt, firstPrompt)
+
+  // Complete 14 orders: test still locked until all 15 are finished.
+  redo = finishDaily(redo, total - 1)
+  assert.equal(runResults(redo).length, total - 1)
+  assert.equal(testReady(redo), false)
+  assert.equal(startTest(redo), redo)
+
+  // Complete 15th order -> reward + unlocked fresh 6-question test.
+  redo = advance(finishOrder(redo))
+  assert.equal(redo.step, 'reward')
+  assert.equal(runResults(redo).length, total)
+  assert.equal(redo.results.length, 2 * total)
+  assert.equal(redo.results.filter(r => r.reward).length, 2)
+  assert.equal(wallet(redo).earned, 2 * total + 9)
+  assert.equal(unlocked(redo.results), 4)
+  assert.equal(testReady(redo), true)
+
+  const secondTestOrders = startTest(redo).exam.orders.map(o => o.prompt)
+  assert.notDeepEqual(secondTestOrders, firstTestOrders)
+  redo = finishExam(redo, day)
+  assert.equal(currentTest(redo).level, 1)
+  assert.equal(score(currentTest(redo).answers), examSize)
+  // Cannot retake the same run's test without starting another redo.
+  assert.equal(startTest(redo), redo)
+  // Original Day 1 test is intact alongside the redo test.
+  assert.equal(testsForDay(redo.tests, day).length, 2)
+  assert.equal(testsForDay(redo.tests, day)[0].key, day)
+  assert.equal(testsForDay(redo.tests, day)[1].key, day + '#1')
+
+  // Second redo (run 2) works identically.
+  let third = replayLevel(redo, 1)
+  assert.equal(third.run, 2)
+  assert.equal(runResults(third).length, 0)
+  assert.equal(currentTest(third), null)
+  third = finishDaily(third)
+  third = finishExam(third, day)
+  assert.equal(testsForDay(third.tests, day).length, 3)
+  assert.equal(testsForDay(third.tests, day)[2].key, day + '#2')
+})
+
+test('redoing Level 1 mid-run keeps completed stars, clears paused test, and still unlocks Level 2 tomorrow', () => {
+  const day = '2026-06-01'
+  let game = newDay(null, day)
+  game = finishDaily(game, 4)
+  game = {...game, rested: true, exam: {mode: 'Stretch', orders: [], answers: [], items: []}, testing: false}
+  assert.equal(game.results.length, 4)
+
+  let redo = replayLevel(game, 1)
+  assert.equal(redo.results.length, 4)
+  assert.equal(runResults(redo).length, 0)
+  assert.equal(redo.exam, undefined)
+  assert.equal(redo.rested, undefined)
+  assert.equal(testReady(redo), false)
+
+  // Even after 11 orders (total 15 for the day), this run needs all 15 of its own orders.
+  redo = finishDaily(redo, 11)
+  assert.equal(redo.results.length, 15)
+  assert.equal(runResults(redo).length, 11)
+  assert.equal(testReady(redo), false)
+
+  redo = finishDaily(redo, 4)
+  assert.equal(redo.step, 'reward')
+  assert.equal(testReady(redo), true)
+  redo = finishExam(redo, day)
+  assert.equal(testsForDay(redo.tests, day).length, 1)
+
+  // Because Day 1 was at progressLevel 1, finishing the Level 1 redo unlocks Level 2 tomorrow.
+  const tomorrow = newDay(redo, '2026-06-02')
+  assert.equal(progressLevel(tomorrow), 2)
+  assert.equal(adventure(tomorrow).level, 2)
+})
+
+test('redoing Level 1 on Day 2+ uses Level 1 rules, preserves story progress, and allows returning to today’s level', () => {
+  let day1 = finishDaily(newDay(null, '2026-06-01'))
+  let day2 = newDay(day1, '2026-06-02')
+  assert.equal(progressLevel(day2), 2)
+  assert.equal(adventure(day2).level, 2)
+
+  // Redo Level 1 before completing Level 2.
+  let redo = replayLevel(day2, 1)
+  const story = adventure(redo)
+  assert.equal(story.level, 1)
+  assert.equal(story.replay, true)
+  assert.equal(story.unlockedLevel, 2)
+  assert.equal(progressLevel(redo), 2)
+
+  // Order 14 (picnic) uses Level 1 picnic rules rather than Level 2 rules.
+  const picnic = startOrder(redo, total - 1).order
+  assert.equal(picnic.prompt, 'Serve the picnic! Plates 2 and 3 match. Plate 1 gets twice as much.')
+
+  redo = finishDaily(redo)
+  assert.equal(redo.results.at(-1).reward, true)
+  assert.equal(redo.results.at(-1).replay, true)
+  redo = finishExam(redo, '2026-06-02')
+  assert.equal(currentTest(redo).level, 1)
+
+  // Next day does NOT skip unfinished Level 2.
+  const day3WithoutLevel2 = newDay(redo, '2026-06-03')
+  assert.equal(progressLevel(day3WithoutLevel2), 2)
+  assert.equal(day3WithoutLevel2.replayLevel, undefined)
+  assert.equal(day3WithoutLevel2.run, undefined)
+
+  // Returning to today's Level 2 on the same day works and unlocks Level 3 tomorrow when finished.
+  let backToLevel2 = replayLevel(redo, null)
+  assert.equal(backToLevel2.replayLevel, undefined)
+  assert.equal(adventure(backToLevel2).level, 2)
+  assert.equal(adventure(backToLevel2).replay, false)
+  backToLevel2 = finishDaily(backToLevel2)
+  assert.equal(backToLevel2.results.at(-1).replay, undefined)
+  const day3AfterLevel2 = newDay(backToLevel2, '2026-06-03')
+  assert.equal(progressLevel(day3AfterLevel2), 3)
+})
+
+test('loadGame preserves an in-progress Level 1 redo on the same day and newDay clears it next day', () => {
+  const day = localDay()
+  let game = replayLevel(finishDaily(newDay(null, day)), 1)
+  game = finishDaily(game, 6)
+  game = {...game, exam: {mode: 'Stretch', level: 1, orders: [], answers: [], items: []}}
+  const storage = globalThis.localStorage
+  globalThis.localStorage = {getItem: () => JSON.stringify(game)}
+  try {
+    const loaded = loadGame()
+    assert.equal(loaded.run, 1)
+    assert.equal(loaded.replayLevel, 1)
+    assert.equal(loaded.index, 6)
+    assert.equal(loaded.exam.level, 1)
+    assert.equal(adventure(loaded).level, 1)
+  } finally {
+    globalThis.localStorage = storage
+  }
+  const next = newDay(game, '2099-01-01')
+  assert.equal(next.run, undefined)
+  assert.equal(next.replayLevel, undefined)
+})
+
+test('multiple Level 1 runs across all modes cover all 12 skills with valid orders and 6-question tests', () => {
+  const day = '2026-06-10'
+  for (const mode of ['Practice', 'Stretch', 'Expert']) {
+    let game = changeMode(newDay(null, day), mode)
+    for (let run = 1; run <= 2; run++) {
+      game = replayLevel(game, 1)
+      assert.equal(game.run, run)
+      game = finishDaily(game)
+      const current = runResults(game)
+      assert.equal(current.length, total)
+      assert.deepEqual([...new Set(current.map(r => r.skill))].sort(), Object.keys(skills).sort())
+      game = finishExam(game, day)
+      assert.equal(score(currentTest(game).answers), examSize)
+    }
+  }
 })

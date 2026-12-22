@@ -10,8 +10,8 @@ import { MarketEdges, Stars } from './Market.jsx'
 import { catalog, wallet } from './market.js'
 import { stages, stageFor } from './recipes.js'
 import { check, hint, localDay, praise } from './data.js'
-import { dailyTotal, roundSize, total } from './schedule.js'
-import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, resetProgress, storageKey } from './game.js'
+import { dailyTotal, roundSize, runId, total } from './schedule.js'
+import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, replayLevel, resetProgress, storageKey } from './game.js'
 
 function Header({game, show, toggleSound}) {
   const {index, step, sound} = game
@@ -132,6 +132,11 @@ export default function App() {
     setFeedback('')
     setGame(prev => resetProgress(prev))
   }
+  function redoLevel(level = 1) {
+    show(null)
+    setFeedback('')
+    setGame(prev => replayLevel(prev, level))
+  }
   function change(updated, revert = false) {
     if (step !== 'play') return
     if (sound) chime([updated.length > items.length ? 480 + updated.length * 35 : 330])
@@ -190,7 +195,7 @@ export default function App() {
         <Art icon name={story.art}/>Level {story.level} · {story.title}
       </button>}
       <MarketEdges market={game.market} show={show}/>
-      <div className="customer" key={index}>
+      <div className="customer" key={runId(game) + '-' + index}>
         <Art fetchPriority="high" name={order.friend} className="animal"/>
         <div className="bubble">
           <p aria-live="polite" className={prompt.length > 60 ? 'long' : ''}><Request text={prompt}/></p>
@@ -201,7 +206,7 @@ export default function App() {
     </section>
     <section className="table">
       <div className="playarea" inert={solved}>
-        <Counter key={index} order={order} items={items} change={change} matching={matching} solved={solved}/>
+        <Counter key={runId(game) + '-' + index} order={order} items={items} change={change} matching={matching} solved={solved}/>
       </div>
       <footer>
         {solved ? <>
@@ -231,7 +236,7 @@ export default function App() {
       {Array.from({length:32}, (_, i) => <i key={i} style={{left: i * 3.2 + '%', animationDelay:(i % 7) * 0.08 + 's'}}/>)}
     </div>}
     {(panel || step === 'break' || step === 'reward') &&
-      <Panels game={game} setGame={setGame} panel={panel} close={() => show(null)} show={show} next={next} listen={listen} clearProgress={clearProgress}
+      <Panels game={game} setGame={setGame} panel={panel} close={() => show(null)} show={show} next={next} listen={listen} clearProgress={clearProgress} redoLevel={redoLevel}
         setMode={mode => setGame(changeMode(game, mode))}
         pick={recipe => setGame({...game, trip:{...game.trip, recipe}})}
         pin={i => setGame({...game, pin: game.pin === i ? null : i})}/>}

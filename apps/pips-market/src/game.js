@@ -1,15 +1,15 @@
-import { storyLevel } from './adventure.js'
+import { progressLevel, storyLevel } from './adventure.js'
 import { journey, recipeOrder, updateJourney } from './recipes.js'
 import { newMarket } from './market.js'
 import { localDay, makeOrder } from './data.js'
-import { dailyTotal, total, roundSize } from './schedule.js'
+import { dailyTotal, total, roundSize, runId } from './schedule.js'
 
 export const storageKey = 'pips-market-v1'
 
 export function startOrder(game, index) {
   const trip = game.trip ?? journey(game.results, index)
   const goal = dailyTotal(game)
-  const base = makeOrder(game.day, index, game.results, game.mode, goal)
+  const base = makeOrder(game.day, index, game.results, game.mode, goal, runId(game))
   const order = recipeOrder(index, base, trip, game.mode, storyLevel(game), goal)
   return { ...game, trip, index, order, items: order.initial, undo: [], step: 'play', tries: 0, helped: false, equationClean: null }
 }
@@ -43,6 +43,23 @@ export function resetProgress(game, day = localDay()) {
   return newDay({ mode: game?.mode, sound: game?.sound, read: game?.read }, day)
 }
 
+export function replayLevel(game, level = 1) {
+  const next = {
+    tests: game.tests ?? {},
+    day: game.day,
+    dailyTotal: total,
+    run: runId(game) + 1,
+    results: game.results ?? [],
+    sound: game.sound ?? true,
+    market: game.market ?? newMarket(),
+    mode: game.mode ?? 'Stretch',
+    read: game.read ?? false,
+    pin: game.pin ?? null,
+  }
+  if (level != null) next.replayLevel = level
+  return startOrder(next, 0)
+}
+
 export function loadGame() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey))
@@ -64,11 +81,15 @@ export function complete(game) {
   if (game.step !== 'play' || choosingEquation(game)) return game
   const { order, day, index, tries, helped } = game
   const goal = dailyTotal(game)
+  const run = runId(game)
+  const replay = storyLevel(game) < progressLevel(game)
   const result = {
     dish: order.dish, day, skill: order.skill, level: order.level, clean: !tries && !helped, equationClean: game.equationClean,
     test: index >= goal - roundSize && index < goal,
     reward: index + 1 >= goal && (index + 1) % roundSize === 0,
   }
+  if (run) result.run = run
+  if (replay) result.replay = true
   return { ...game, trip:updateJourney(game.trip, order, index, game.items), step: 'solved', results: [...game.results, result] }
 }
 

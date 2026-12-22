@@ -39,6 +39,17 @@
 .storyMap svg { position:absolute; bottom:-5%; right:-8%; width:46%; height:46%; padding:8%; color:white; background:#27846e; border-radius:50% }
 .storyMap .lucide-lock-keyhole { background:#88603e }
 .storyMap span:has(.lucide-lock-keyhole) img { opacity:.55; filter:grayscale(.7) }
+.storyActions, .rewardActions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:.5em;
+  margin-top:.65em;
+}
+.storyActions button { margin:0; font-size:.9em; padding:.45em .95em }
+.rewardActions .soft { margin:0 }
+.dayScores { display:flex; flex-wrap:wrap; gap:.3em }
 .testSummary { background:#e0f3e8; color:#235e56 }
 .testTitle { font-size:1.1em; font-weight:600 }
 .testTitle img { height:2em }

@@ -184,17 +184,27 @@ export const chapters = [
   },
 ]
 
-export function storyLevel(game) {
-  const days = new Set(game.results.filter(r => r.day && r.day < game.day && r.reward).map(r => r.day))
+export function progressLevel(game) {
+  const days = new Set(game.results.filter(r => r.day && r.day < game.day && r.reward && !r.replay).map(r => r.day))
   return days.size + 1
 }
 
+export function storyLevel(game) {
+  return game.replayLevel ?? progressLevel(game)
+}
+
 export function adventure(game) {
+  const unlockedLevel = progressLevel(game)
   const level = storyLevel(game)
+  const replay = level < unlockedLevel
   const chapter = (level - 1) % chapters.length
+  const unlockedChapter = (unlockedLevel - 1) % chapters.length
   const done = game.index + (game.step === 'play' ? 0 : 1)
   const goal = dailyTotal(game)
   const stage = done >= goal ? 4 : goal === total && done === goal - 1 ? 3 : Math.floor(done / roundSize)
   const story = chapters[chapter]
-  return { ...story, level, chapter, stage, text:story.beats[stage], next:chapters[(chapter + 1) % chapters.length] }
+  return {
+    ...story, level, chapter, stage, replay, unlockedLevel, unlockedChapter,
+    text:story.beats[stage], next:chapters[(chapter + 1) % chapters.length],
+  }
 }

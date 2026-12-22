@@ -83,8 +83,8 @@ export function levelFor(results, skill, mode = 'Stretch') {
   return recent.length >= 2 && independent < 2 ? 1 : 2
 }
 
-export function makeOrder(day, index, results, mode = 'Stretch', goal = total) {
-  const seed = Number(day.replaceAll('-', ''))
+export function makeOrder(day, index, results, mode = 'Stretch', goal = total, run = 0) {
+  const seed = Number(day.replaceAll('-', '')) + run * 10007
   const round = Math.floor(index / roundSize)
   const visit = index % roundSize
   const offset = (seed + round) % math.length
@@ -92,18 +92,18 @@ export function makeOrder(day, index, results, mode = 'Stretch', goal = total) {
   const sequence = schedule[round] ?? [math[offset], 'read', 'pack', 'spell', 'share']
   if (round === 0 && visit > 0) {
     const slot = 1 + (visit - 1 + seed) % (roundSize - 1)
-    return skillOrder(sequence[slot], day, index, results, mode)
+    return skillOrder(sequence[slot], day, index, results, mode, { run })
   }
   // Rotate the open slots around the fixed shop and kitchen tasks.
   const slots = goal === legacyTotal ? [6, 8, 12, 13] : [6, 7, 8, 11, 12]
   const slot = slots.indexOf(index)
   const rotated = slots[(slot + seed) % slots.length]
   const skill = slot < 0 ? sequence[visit] : schedule[Math.floor(rotated / roundSize)][rotated % roundSize]
-  return skillOrder(skill, day, index, results, mode)
+  return skillOrder(skill, day, index, results, mode, { run })
 }
 
-export function skillOrder(skill, day, index, results, mode, {level = levelFor(results, skill, mode), lessonIndex = index} = {}) {
-  const seed = Number(day.replaceAll('-', ''))
+export function skillOrder(skill, day, index, results, mode, {level = levelFor(results, skill, mode), lessonIndex = index, run = 0} = {}) {
+  const seed = Number(day.replaceAll('-', '')) + run * 10007
   const round = Math.floor(lessonIndex / roundSize)
   const rand = randomFrom(seed + 7919 * index)
   const first = results.length === 0 && index === 0

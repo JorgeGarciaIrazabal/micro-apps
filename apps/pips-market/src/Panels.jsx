@@ -1,36 +1,49 @@
 import Memory from './Memory.jsx'
 import { TestResults, TestSummary } from './Test.jsx'
 import { adventure, chapters } from './adventure.js'
-import { resultTone, score, startTest } from './exam.js'
+import { currentTest, resultTone, score, startTest, testsForDay } from './exam.js'
 import { useRef, useEffect, useState } from 'react'
-import { ArrowRight, Check, X, LockKeyhole, Volume2 } from 'lucide-react'
+import { ArrowRight, Check, X, LockKeyhole, RotateCcw, Volume2 } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
 import Market, { Stars } from './Market.jsx'
 import { wallet } from './market.js'
 import { recipeFor, dailyStages, recipes, servings, unlocked } from './recipes.js'
 import { skills, stickers, levelFor, breaks } from './data.js'
-import { dailyTotal, roundSize, total } from './schedule.js'
+import { dailyTotal, roundSize, runResults, total } from './schedule.js'
 
-function Story({game, map = false}) {
+function Story({game, map = false, redoLevel}) {
   const story = adventure(game)
+  const todayDone = game.results.some(r => r.day === game.day && r.reward && !r.replay)
+  const chapterDone = i => story.replay
+    ? (i === 0 || i < story.unlockedChapter || (i === story.unlockedChapter && todayDone))
+    : (i < story.chapter || (i === story.chapter && story.stage === 4))
+  const chapterLocked = i => story.replay ? i > story.unlockedChapter : i > story.chapter
   return <section className="story">
     <div><Art icon name={story.art}/><strong>Level {story.level} · {story.title}</strong></div>
     <p>{story.text}</p>
-    {story.stage === 4 && <div className="nextLevel">
+    {story.stage === 4 && !story.replay && <div className="nextLevel">
       <Art icon name={story.next.art}/>Tomorrow · Level {story.level + 1} · {story.next.title}
+    </div>}
+    {story.stage === 4 && story.replay && <div className="nextLevel">
+      <Art icon name={chapters[story.unlockedChapter].art}/>Your story · Level {story.unlockedLevel} · {chapters[story.unlockedChapter].title}
     </div>}
     {map && <p className="fine">Chapter {story.chapter + 1} of {chapters.length}</p>}
     {map && <div className="storyMap">
       {chapters.map(({title,art},i) => <span key={art} aria-current={i === story.chapter ? 'step' : undefined}>
         <Art icon name={art} alt={title}/>
-        {i < story.chapter || (i === story.chapter && story.stage === 4) ? <Check/> : i > story.chapter && <LockKeyhole/>}
+        {chapterDone(i) ? <Check/> : chapterLocked(i) && <LockKeyhole/>}
       </span>)}
     </div>}
+    {map && redoLevel && <div className="storyActions">
+      <button className="soft" onClick={() => redoLevel(1)}><RotateCcw/> Redo Level 1</button>
+      {story.replay && <button className="soft" onClick={() => redoLevel(null)}>Play Level {story.unlockedLevel} <ArrowRight/></button>}
+    </div>}
+    {map && redoLevel && <p className="fine">Start a fresh Level 1 run (3 sets of 5 orders + test) anytime without erasing your progress.</p>}
   </section>
 }
 
-function Progress({game, setMode, start, clearProgress}) {
-  const [reviewDay, setReviewDay] = useState(null)
+function Progress({game, setMode, start, clearProgress, redoLevel}) {
+  const [reviewKey, setReviewKey] = useState(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const confirmBox = useRef(null)
   const {results, day} = game
@@ -38,22 +51,25 @@ function Progress({game, setMode, start, clearProgress}) {
     if (confirmClear) confirmBox.current?.scrollIntoView({block:'nearest'})
   }, [confirmClear])
   const dates = [...new Set([day, ...results.map(r => r.day)])].sort().reverse()
-  const count = results.filter(r => r.day === day).length
+  const count = runResults(game).length
   const goal = dailyTotal(game)
+  const story = adventure(game)
   const clean = rows => rows.filter(r => r.clean).length
   const equations = results.filter(r => r.equationClean != null).slice(-10)
   return <>
     <h2>Progress</h2>
     {count >= goal && <TestSummary game={game} start={start}/>}
-    <Story game={game} map/>
-    <p>Today’s market · 10–15 min</p>
+    <Story game={game} map redoLevel={redoLevel}/>
+    <p>{game.replayLevel != null ? `Level ${game.replayLevel} · 10–15 min` : 'Today’s market · 10–15 min'}</p>
     <div className="rounds">
       {dailyStages(goal).map((name, i) =>
         <div key={name} className={count >= (i + 1) * roundSize ? 'finished' : ''}>
           {name} <strong>{Math.min(roundSize, Math.max(0, count - i * roundSize))} / {roundSize}</strong>
         </div>)}
     </div>
-    {count < goal && <p className="fine">Finish today’s picnic to unlock tomorrow’s story level. After chapter {chapters.length}, the story starts again.</p>}
+    {count < goal && <p className="fine">{story.replay
+      ? 'Finish all 3 sets of 5 orders to unlock the 6-question test. Your story progress stays saved.'
+      : `Finish today’s picnic to unlock tomorrow’s story level. After chapter ${chapters.length}, the story starts again.`}</p>}
     {count < goal && <TestSummary game={game} start={start}/>}
     <p className="fine">Star Mail · {game.market.today} of 3 delivered today. Bonus puzzles earn stars separately from order scores.</p>
     <h3>Difficulty</h3>
@@ -88,14 +104,17 @@ function Progress({game, setMode, start, clearProgress}) {
       <tbody>{dates.slice(0, 14).map(date => {
         const rows = results.filter(r => r.day === date)
         const picnic = rows.filter(r => r.test)
-        const test = game.tests?.[date]
+        const dayTests = testsForDay(game.tests, date)
         return <tr key={date}><td>{date === day ? 'Today' : new Date(date + 'T12:00').toLocaleDateString('en', {month:'short', day:'numeric'})}</td>
           <td>{rows.length}</td><td>{clean(rows)} / {rows.length}</td>
           <td>{picnic.length ? clean(picnic) + ' / ' + picnic.length : '—'}</td>
-          <td>{test ? <button className={'pastScore result-' + resultTone(test.answers)} aria-expanded={reviewDay === date} onClick={() => setReviewDay(reviewDay === date ? null : date)}>{score(test.answers)} / {test.answers.length}</button> : '—'}</td></tr>
+          <td>{dayTests.length ? <div className="dayScores">{dayTests.map(({key, answers}) =>
+            <button key={key} className={'pastScore result-' + resultTone(answers)} aria-expanded={reviewKey === key}
+              onClick={() => setReviewKey(reviewKey === key ? null : key)}>{score(answers)} / {answers.length}</button>
+          )}</div> : '—'}</td></tr>
       })}</tbody>
     </table>
-    {game.tests?.[reviewDay] && <TestResults key={reviewDay} test={game.tests[reviewDay]}/>}
+    {game.tests?.[reviewKey] && <TestResults key={reviewKey} test={game.tests[reviewKey]}/>}
     <p className="fine">Picnic scores count first tries without hints. Test scores count locked answers only. Progress stays in this browser.</p>
     {confirmClear ? <div ref={confirmBox} className="resetConfirm" role="alertdialog" aria-label="Confirm clearing progress">
       <p>Erase all orders, test results, story progress, and rewards in this browser? You’ll start again at Level 1.</p>
@@ -123,12 +142,13 @@ function Album({game, earned, pin}) {
   </>
 }
 
-export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick, clearProgress}) {
+export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick, clearProgress, redoLevel}) {
   const dialog = useRef(null)
   const {step, index, day, results} = game
   const goal = dailyTotal(game)
   const halfway = step === 'break' && index + 1 === 2 * roundSize
   const mode = panel || (halfway && !game.rested ? 'memory' : step)
+  const doneTest = currentTest(game)
   function start() {
     close()
     setGame(startTest(game))
@@ -153,7 +173,7 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
     <div className="sheet" id="panel">
       {panel && <button className="close" aria-label="Close" onClick={close}><X/></button>}
       {mode === 'decorate' && <Market game={game} setGame={setGame}/>}
-      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start} clearProgress={clearProgress}/>}
+      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start} clearProgress={clearProgress} redoLevel={redoLevel}/>}
       {mode === 'book' && <Cookbook game={game} pick={index < roundSize ? pick : null}/>}
       {mode === 'stickers' && <Album game={game} earned={earned} pin={pin}/>}
       {mode === 'memory' && <Memory game={game} level={adventure(game).level} finish={() => setGame({...game, rested:true})}/>}
@@ -178,12 +198,15 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
         <p className="unlock"><Art name={'sticker'+sticker}/>You earned {stickers[sticker]}!</p>
         {newDish && <p className="unlock"><Art name={newDish.id}/>New recipe unlocked! {newDish.name}</p>}
         <p className="score"><Check/> All 5 served · {lastRound.filter(r => r.clean).length} on your first try without hints</p>
-        {!game.tests?.[day] && <TestSummary game={game} start={start}/>}
-        <button className="soft" onClick={() => show('progress')}>{game.tests?.[day] ? 'Test results & progress' : 'See progress'}</button>
+        {!doneTest && <TestSummary game={game} start={start}/>}
+        <button className="soft" onClick={() => show('progress')}>{doneTest ? 'Test results & progress' : 'See progress'}</button>
         <button className="soft" onClick={() => show('stickers')}>Sticker book <ArrowRight/></button>
         <button className="shopLink" onClick={() => show('decorate')}>Decorate <Stars count={wallet(game).available}/></button>
-        <p>All done for today. See you tomorrow!</p>
-        <button className="extra" onClick={() => show('again')}>Cook again · 5 orders</button>
+        <p>{game.replayLevel != null ? 'Want another full round of Level 1?' : 'All done for today. See you tomorrow!'}</p>
+        <div className="rewardActions">
+          <button className="soft" onClick={() => redoLevel(1)}><RotateCcw/> Redo Level 1</button>
+          <button className="extra" onClick={() => show('again')}>Cook again · 5 orders</button>
+        </div>
       </>}
       {mode === 'again' && <>
         <Cookbook game={game} pick={pick}/>

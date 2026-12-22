@@ -4,17 +4,19 @@ import { Art } from './Cooking.jsx'
 import Counter from './Counter.jsx'
 import { skills } from './data.js'
 import { dailyTotal } from './schedule.js'
-import { examSize, readyToLock, resultTone, score, submitTest, testReady } from './exam.js'
+import { currentTest, examSize, readyToLock, resultTone, score, submitTest, testReady } from './exam.js'
 import { prepareVoice, spokenPrompt, stopReading } from './voice.js'
 
 export function TestSummary({game, start}) {
-  const test = game.tests?.[game.day]
+  const test = currentTest(game)
   const ready = testReady(game)
   const size = game.exam?.orders.length ?? examSize
+  const isReplay = game.replayLevel != null
+  const title = isReplay ? `Level ${game.replayLevel} test` : 'Daily test'
   if (test) return <TestResults test={test}/>
   return <section className="testSummary">
-    <div className="testTitle"><Art icon name="letter"/>Daily test {!ready && <LockKeyhole/>}</div>
-    <p>{game.exam ? 'Your answers are saved. Pick up where you left off.' : ready ? 'Six questions from today’s lessons. Lock in each answer once.' : `Finish all ${dailyTotal(game)} orders to unlock six questions from today’s lessons.`}</p>
+    <div className="testTitle"><Art icon name="letter"/>{title} {!ready && <LockKeyhole/>}</div>
+    <p>{game.exam ? 'Your answers are saved. Pick up where you left off.' : ready ? `Six questions from ${isReplay ? 'this level’s' : 'today’s'} lessons. Lock in each answer once.` : `Finish all ${dailyTotal(game)} orders to unlock six questions from ${isReplay ? 'this level’s' : 'today’s'} lessons.`}</p>
       {ready && <button className="green" onClick={start}>
         {game.exam ? 'Resume test · ' + game.exam.answers.length + '/' + size : 'Start test'} <ArrowRight/>
       </button>}
@@ -32,7 +34,7 @@ export function TestResults({test}) {
     : tone === 'neutral' ? `${missed} to practice. Let’s work through them together.`
     : missed + ' to practice. Pip is here to help, one question at a time.'
   return <section className={'testSummary result-' + tone}>
-    <div className="testTitle"><Art icon name="letter"/>Daily test <strong>{right} / {answers.length}</strong></div>
+    <div className="testTitle"><Art icon name="letter"/>{test.level != null ? `Level ${test.level} test` : 'Daily test'} <strong>{right} / {answers.length}</strong></div>
     <p>{message}</p>
     {answers.map(({skill, level, correct, review}, i) =>
       <div key={i}>
@@ -71,7 +73,7 @@ export function Test({game, setGame, show, say, warning}) {
   }
   return <main className="testing">
     <header>
-      <h1><Art icon name="letter"/>Daily test</h1>
+      <h1><Art icon name="letter"/>{exam.level != null ? `Level ${exam.level} test` : 'Daily test'}</h1>
       <div className="meter" aria-live="polite">
         <span>Question {number+1} / {exam.orders.length}</span>
         <div className="track"><div style={{width: number / exam.orders.length * 100 + '%'}}/></div>
