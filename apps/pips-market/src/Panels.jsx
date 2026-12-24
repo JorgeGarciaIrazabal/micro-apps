@@ -3,12 +3,13 @@ import { TestResults, TestSummary } from './Test.jsx'
 import { adventure, chapters } from './adventure.js'
 import { currentTest, resultTone, score, startTest, testsForDay } from './exam.js'
 import { useRef, useEffect, useState } from 'react'
-import { ArrowRight, Check, X, LockKeyhole, RotateCcw, Volume2 } from 'lucide-react'
+import { ArrowRight, Check, X, LockKeyhole, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
 import Market, { Stars } from './Market.jsx'
-import { wallet } from './market.js'
+import { canReadOrder } from './game.js'
+import { trophies, wallet } from './market.js'
 import { recipeFor, dailyStages, recipes, servings, unlocked } from './recipes.js'
-import { skills, stickers, levelFor, breaks } from './data.js'
+import { allSkills, extraSkills, skills, skillUnlockLevel, stickers, levelFor, breaks } from './data.js'
 import { dailyTotal, roundSize, runResults, total } from './schedule.js'
 
 function Story({game, map = false, redoLevel}) {
@@ -56,10 +57,36 @@ function Progress({game, setMode, start, clearProgress, redoLevel}) {
   const story = adventure(game)
   const clean = rows => rows.filter(r => r.clean).length
   const equations = results.filter(r => r.equationClean != null).slice(-10)
+  const completedDays = new Set(results.filter(r => r.day && r.reward && !r.replay).map(r => r.day)).size
+  const showExtended = story.level >= 2
+  const visibleSkills = showExtended ? [
+    ...Object.entries(skills),
+    ...Object.entries(extraSkills).filter(([id]) => story.unlockedLevel >= skillUnlockLevel[id] || results.some(r => r.skill === id)),
+  ] : Object.entries(skills)
+  const upcomingSkills = showExtended
+    ? Object.entries(extraSkills).filter(([id]) => story.unlockedLevel < skillUnlockLevel[id] && !results.some(r => r.skill === id))
+    : []
+  const masteryLabel = rows => {
+    if (!rows.length) return { text: 'New', cls: 'new' }
+    const rate = clean(rows) / rows.length
+    if (rows.length >= 4 && rate >= 0.85) return { text: 'Mastered ★', cls: 'mastered' }
+    if (rows.length >= 2 && rate >= 0.65) return { text: 'Strong', cls: 'strong' }
+    return { text: 'Growing', cls: 'growing' }
+  }
   return <>
     <h2>Progress</h2>
     {count >= goal && <TestSummary game={game} start={start}/>}
     <Story game={game} map redoLevel={redoLevel}/>
+    {showExtended && <div className="milestones" aria-label={completedDays + ' market days completed'}>
+      <span>Market days: <strong>{completedDays}</strong></span>
+      <div className="milestoneBadges">
+        {[1, 3, 7, 14, 30].map(goalDays => (
+          <span key={goalDays} className={completedDays >= goalDays ? 'hit' : ''}>
+            {completedDays >= goalDays ? '★' : ''} {goalDays}d
+          </span>
+        ))}
+      </div>
+    </div>}
     <p>{game.replayLevel != null ? `Level ${game.replayLevel} · 10–15 min` : 'Today’s market · 10–15 min'}</p>
     <div className="rounds">
       {dailyStages(goal).map((name, i) =>
@@ -82,15 +109,21 @@ function Progress({game, setMode, start, clearProgress, redoLevel}) {
       : 'Adaptive levels 1–4 with shorter clues and simpler math.'} An order already in progress stays the same.</p>
     <h3>First try, without hints</h3>
     <p className="fine">Last 10 orders per skill. Listening to a reading clue counts as help. Hearing a spelling word is part of the game.</p>
-    {Object.entries(skills).map(([id, skill]) => {
+    {visibleSkills.map(([id, skill]) => {
       const rows = results.filter(r => r.skill === id).slice(-10)
+      const badge = masteryLabel(rows)
       return <div className="skill" key={id}>
-        <div>{skill} <small>Level {levelFor(results, id, game.mode)}</small></div>
+        <div>{skill} <small>Level {levelFor(results, id, game.mode)}{showExtended && <> · <em className={'mastery ' + badge.cls}>{badge.text}</em></>}</small></div>
         <div className="dots">{Array.from({length:10}, (_, i) =>
           <i key={i} className={!rows[i] ? '' : rows[i].clean ? 'clean' : 'guided'} />)}</div>
         <span>{clean(rows)} / {rows.length}</span>
       </div>
     })}
+    {upcomingSkills.length > 0 && (
+      <p className="fine upcomingSkills">
+        Unlocking next: {upcomingSkills.map(([id, name]) => `Level ${skillUnlockLevel[id]} ${name}`).join(' · ')}
+      </p>
+    )}
     <div className="skill">
       <div>Matching equations</div>
       <div className="dots">{Array.from({length:10}, (_, i) =>
@@ -159,6 +192,10 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
   const challenge = index + 1 === goal - roundSize
   const combined = challenge && goal === total
   const dish = recipeFor(game.trip)
+  const story = adventure(game)
+  const newTrophy = !story.replay && index + 1 === goal
+    ? trophies.find(t => t.unlockLevel === story.level)
+    : null
   const newDish = results.at(-1)?.dish && servings(results) <= recipes.length - 2 ? recipes[unlocked(results)-1] : null
   const firstBreak = index + 1 === roundSize
   const activity = breaks[(Number(day.replaceAll('-', '')) + Math.floor(index / roundSize) * 2) % breaks.length]
@@ -189,13 +226,16 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
           : challenge ? 'Your ' + dish.name.toLowerCase() + ' will be the star of the picnic. Finish 5 orders to earn a sticker!'
           : 'You have the ingredients and ' + game.trip.cash + '¢ left. Let’s make ' + dish.name.toLowerCase() + '!'}</p>
         {challenge && !combined && <p className="fine">{activity}</p>}
-        <button className="soft" onClick={() => listen(adventure(game).text + (challenge && !combined ? ' ' + activity : ''))}><Volume2/>Read aloud</button>
+        <button className="soft" disabled={!canReadOrder(game)} onClick={() => listen(adventure(game).text + (challenge && !combined ? ' ' + activity : ''))}>
+          {canReadOrder(game) ? <Volume2/> : <VolumeX/>}{canReadOrder(game) ? 'Read aloud' : 'Already read'}
+        </button>
         <button className="green" onClick={next}>{challenge && !combined ? 'Start challenge' : 'Let’s cook'} <ArrowRight/></button>
       </>}
       {mode === 'reward' && <>
         <h2>{index + 1 === goal ? 'Challenge complete!' : 'Bonus complete!'}</h2>
         {index + 1 === goal && <Story game={game}/>}
         <p className="unlock"><Art name={'sticker'+sticker}/>You earned {stickers[sticker]}!</p>
+        {newTrophy && <p className="unlock trophyUnlock"><Art name={newTrophy.art}/>Golden Market Prize unlocked: {newTrophy.name}!</p>}
         {newDish && <p className="unlock"><Art name={newDish.id}/>New recipe unlocked! {newDish.name}</p>}
         <p className="score"><Check/> All 5 served · {lastRound.filter(r => r.clean).length} on your first try without hints</p>
         {!doneTest && <TestSummary game={game} start={start}/>}

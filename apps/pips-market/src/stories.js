@@ -1,11 +1,24 @@
 // Change the signs, keeping the story's quantities in all three choices.
 // The two changes are unequal so the alternatives give different results.
-export function equation(start, first, second, clue, rand) {
+export function equation(start, first, second, clue, rand, labels = null) {
   const expression = (a, b) => `${start} ${a < 0 ? '−' : '+'} ${Math.abs(a)} ${b < 0 ? '−' : '+'} ${Math.abs(b)} = ?`
   const answer = expression(first, second)
   const choices = [expression(-first, second), expression(first, -second)]
   choices.splice(rand(3), 0, answer)
-  return { choices, answer, clue }
+  const [startLabel, firstLabel, secondLabel] = labels ?? [
+    'Start',
+    first < 0 ? 'Take away' : 'Add',
+    second < 0 ? 'Take away' : 'Add',
+  ]
+  const barModel = {
+    start,
+    startLabel,
+    steps: [
+      { sign: first < 0 ? '−' : '+', value: Math.abs(first), label: firstLabel },
+      { sign: second < 0 ? '−' : '+', value: Math.abs(second), label: secondLabel },
+    ],
+  }
+  return { choices, answer, clue, barModel }
 }
 
 export function fruitStory(base, x, rand, reverse, variant) {
@@ -22,34 +35,34 @@ export function fruitStory(base, x, rand, reverse, variant) {
     prompt = reverse
       ? `I had ${stock} ${name}. I sold some, picked ${gain} and now have ${now}. How many did I sell?`
       : `I had ${stock} ${name} and picked ${gain} more. After a sale I had ${now} left. How many sold?`
-    model = equation(stock, gain, -now, clue, rand)
+    model = equation(stock, gain, -now, clue, rand, ['Had', 'Picked', 'Left'])
     return {...base, x, y:x, target, prompt, equation:model, action:`Pack the ${name} I sold.`}
   }
   if (reverse) {
     const clue = 'Work backwards. Undo the last change first.'
     if (variant === 0) {
       prompt = `I sold ${gain} ${name}, then picked ${sold}. Now I have ${stock}. How many at first?`
-      model = equation(stock, -sold, gain, clue, rand)
+      model = equation(stock, -sold, gain, clue, rand, ['Now', 'Undo picked', 'Undo sold'])
     } else if (variant === 1) {
       prompt = `I picked ${sold} ${name}, then sold ${gain}. Now I have ${stock}. How many at first?`
-      model = equation(stock, gain, -sold, clue, rand)
+      model = equation(stock, gain, -sold, clue, rand, ['Now', 'Undo sold', 'Undo picked'])
     } else {
       const now = target + sold + gain
       prompt = `I picked ${gain} ${name}, then ${sold} more. Now I have ${now}. How many at first?`
-      model = equation(now, -sold, -gain, clue, rand)
+      model = equation(now, -sold, -gain, clue, rand, ['Now', 'Undo 2nd', 'Undo 1st'])
     }
   } else {
     const clue = 'Selling takes fruit away. Picking adds more.'
     if (variant === 0) {
       prompt = `I had ${stock} ${name}. I sold ${sold} and picked ${gain} more. How many now?`
-      model = equation(stock, -sold, gain, clue, rand)
+      model = equation(stock, -sold, gain, clue, rand, ['Start', 'Sold', 'Picked'])
     } else if (variant === 1) {
       prompt = `I had ${stock} ${name}. I picked ${gain} more and sold ${sold}. How many now?`
-      model = equation(stock, gain, -sold, clue, rand)
+      model = equation(stock, gain, -sold, clue, rand, ['Start', 'Picked', 'Sold'])
     } else {
       const start = target + sold + gain
       prompt = `I had ${start} ${name}. I sold ${sold} and gave away ${gain}. How many are left?`
-      model = equation(start, -sold, -gain, 'Sales and gifts both take fruit away.', rand)
+      model = equation(start, -sold, -gain, 'Sales and gifts both take fruit away.', rand, ['Start', 'Sold', 'Gave'])
     }
   }
   return { ...base, x, y:x, target, prompt, equation:model,
@@ -65,6 +78,7 @@ export function moneyStory(base, food, rand, discount) {
     ? `A ${food} costs ${price} cents. I save ${extra} with a coupon. I pay ${paid}. My change?`
     : `A ${food} costs ${price} cents and milk costs ${extra}. I pay ${paid}. My change?`
   const clue = discount ? 'A coupon lowers the cost, so I get more change.' : 'Take both prices out of the money I paid.'
-  return { ...base, food, price, paid, target, prompt, equation: equation(paid, -price, discount ? extra : -extra, clue, rand),
+  return { ...base, food, price, paid, target, prompt,
+    equation: equation(paid, -price, discount ? extra : -extra, clue, rand, ['Paid', food[0].toUpperCase() + food.slice(1), discount ? 'Coupon' : 'Milk']),
     action: 'Give me the change in coins.' }
 }

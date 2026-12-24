@@ -115,6 +115,7 @@ nav { gap: clamp(14px, 2vw, 42px) }
 .bubble .apple, .bubble .berry { color: #cf4136 }
 .bubble .pear { color: #578227 }
 .voice { font-size: .62em; background: #dbf2ea; color: var(--teal); box-shadow: 0 3px 0 #b6dfd1; flex-shrink: 0 }
+.voice:disabled { background: #ede5d8; color: #9c8a79; box-shadow: none; opacity: .65 }
 .pin { position: absolute; right: 4%; top: 3%; width: min(10vw, 12vh); rotate: 12deg; filter: drop-shadow(0 4px 3px #733d2640) }
 .table {
   min-height: 0;
@@ -314,7 +315,10 @@ button:not(:disabled):active { transform: translateY(2px) scale(.96) }
 .packed.few { width:68%; left:16%; bottom:47% }
 .packed.few button { height:21cqw; margin-top:-2cqw }
 .wallet { display:flex; width: 31%; justify-content:space-between; gap: 4% }
+.wallet.four { width: 37%; gap: 2.5% }
 .wallet .supply { width:31% }
+.wallet.four .supply { width: 23% }
+.wallet.four .coin { font-size: min(3.2vw, 15cqh) }
 .price { width: 17%; position:relative }
 .price .tag { bottom:-10%; text-transform:none }
 .coin {
@@ -355,6 +359,7 @@ h2 { font-size: 1.65em; font-weight: 650; color: #754329 }
 .sheet p { margin: .65em 0; text-wrap:balance }
 .sheet .soft, .sheet .green { margin: 1em auto; font-size:1em }
 .sheet .soft { background:#dbf2ea; color:var(--teal); border:none }
+.sheet .soft:disabled { background:#ede5d8; color:#8c7868; opacity:.65 }
 .close { position:absolute; top: .8em; right: .8em; font-size: .85em; background:#f3e5ce }
 .prize { height:min(22vh, 180px); margin: 0 auto .7em }
 .score { color:var(--teal); font-size:.9em; gap:.3em }

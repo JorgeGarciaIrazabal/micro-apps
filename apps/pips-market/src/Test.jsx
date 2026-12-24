@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
-import { ArrowRight, Check, LockKeyhole, Pause, Volume2, X } from 'lucide-react'
+import { ArrowRight, Check, LockKeyhole, Pause, Volume2, VolumeX, X } from 'lucide-react'
 import { Art } from './Cooking.jsx'
 import Counter from './Counter.jsx'
-import { skills } from './data.js'
+import { allSkills } from './data.js'
 import { dailyTotal } from './schedule.js'
-import { currentTest, examSize, readyToLock, resultTone, score, submitTest, testReady } from './exam.js'
+import { canReadExam, currentTest, examSize, markExamRead, readyToLock, resultTone, score, submitTest, testReady } from './exam.js'
 import { prepareVoice, spokenPrompt, stopReading } from './voice.js'
 
 export function TestSummary({game, start}) {
@@ -40,7 +40,7 @@ export function TestResults({test}) {
       <div key={i}>
         <div className="testResult">
           {correct ? <Check aria-label="Correct"/> : <X aria-label="Incorrect"/>}
-          {skills[skill]} <small>Level {level}</small>
+          {allSkills[skill]} <small>Level {level}</small>
         </div>
         {review && <details className="mistakeReview" open={i === firstReview}>
           <summary>Work through question {i + 1}</summary>
@@ -58,10 +58,17 @@ export function Test({game, setGame, show, say, warning}) {
   const number = exam.answers.length
   const {items} = exam
   const order = exam.orders[number]
+  const canRead = canReadExam(game)
   useEffect(() => {
-    if (game.sound && order.skill !== 'read') prepareVoice(spokenPrompt(order))
+    if (game.sound && canRead) prepareVoice(spokenPrompt(order))
     return () => prepareVoice(null)
-  }, [order, game.sound])
+  }, [order, game.sound, canRead])
+  function readQuestion() {
+    if (!canReadExam(game)) return
+    setGame(prev => markExamRead(prev))
+    say(spokenPrompt(order), undefined, () => setGame(prev =>
+      prev.exam?.answers.length === number ? { ...prev, exam: { ...prev.exam, heard: false } } : prev))
+  }
   function lock() {
     stopReading()
     setGame(prev => submitTest(prev, number))
@@ -85,7 +92,10 @@ export function Test({game, setGame, show, say, warning}) {
         <Art name={order.friend} className="animal"/>
         <div className="bubble">
           <p aria-live="polite" className={order.prompt.length > 60 ? 'long' : ''}>{order.prompt}</p>
-          {order.skill !== 'read' && <button className="voice" aria-label="Read aloud" onClick={() => say(spokenPrompt(order))}><Volume2/></button>}
+          {order.skill !== 'read' && <button className="voice" disabled={!canRead}
+            aria-label={canRead ? 'Read aloud' : 'Read aloud used'}
+            title={canRead ? 'Read aloud' : 'Already read aloud once'}
+            onClick={readQuestion}>{canRead ? <Volume2/> : <VolumeX/>}</button>}
         </div>
       </div>
     </section>

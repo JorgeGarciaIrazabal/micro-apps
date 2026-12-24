@@ -1,4 +1,5 @@
-import { check, localDay, skillOrder } from './data.js'
+import { storyLevel } from './adventure.js'
+import { check, extraSkills, localDay, skillOrder } from './data.js'
 import { dailyTotal, runId, runResults } from './schedule.js'
 
 import { reviewMistake } from './review.js'
@@ -35,7 +36,13 @@ export function startTest(game) {
   const lessons = dailyResults
     .map((result, index) => ({...result, index}))
     .filter(r => !r.dish && r.index !== 9 && !['shop','mix','timer'].includes(r.skill))
-  const groups = [['finish','pay'], ['read'], ['pattern','lineup','deal'], ['spell'], ['share','pack']]
+  const groups = [
+    ['finish', 'pay', 'balance'],
+    ['read', 'chart'],
+    ['pattern', 'lineup', 'deal', 'hop'],
+    ['spell'],
+    ['share', 'pack', 'fraction', 'array'],
+  ]
   const selected = []
   for (const group of groups) {
     const options = group.filter(skill => lessons.some(r => r.skill === skill))
@@ -44,25 +51,43 @@ export function startTest(game) {
     const lesson = lessons.findLast(r => r.skill === skill)
     if (lesson) selected.push(lesson)
   }
-  // Fill the remaining spots with other skills from the same run.
-  for (const lesson of lessons) {
+  // Fill remaining spots, preferring newly unlocked extra skills practiced in this run.
+  const orderedLessons = [
+    ...lessons.filter(l => Object.hasOwn(extraSkills, l.skill)),
+    ...lessons.filter(l => !Object.hasOwn(extraSkills, l.skill)),
+  ]
+  for (const lesson of orderedLessons) {
     if (selected.length === examSize) break
     if (!selected.some(r => r.skill === lesson.skill)) selected.push(lesson)
   }
   if (selected.length !== examSize) return game
   const history = game.results.filter(r => r.day !== game.day || (r.run ?? 0) !== run).concat(dailyResults)
+  const story = storyLevel(game)
   const orders = selected.map(({skill, level, index}, i) => skillOrder(skill, game.day, 100 + i, history, game.mode,
-    {level, lessonIndex:index, run}))
-  const exam = {mode:game.mode, orders, answers:[], items:orders[0].initial}
+    {level, lessonIndex:index, run, storyLevel:story}))
+  const exam = {mode:game.mode, orders, answers:[], items:orders[0].initial, heard:false}
   if (game.replayLevel != null) exam.level = game.replayLevel
   return {...game, testing:true, exam}
 }
 
+export function canReadExam(game) {
+  const order = game.exam?.orders?.[game.exam.answers.length]
+  if (!order || order.skill === 'read') return false
+  return order.skill === 'spell' || !game.exam.heard
+}
+
+export function markExamRead(game) {
+  if (!canReadExam(game)) return game
+  const order = game.exam.orders[game.exam.answers.length]
+  if (order.skill === 'spell') return game
+  return { ...game, exam: { ...game.exam, heard: true } }
+}
+
 export function readyToLock(order, items) {
   if (order.skill === 'spell') return items.length === order.word.length && !items.includes(null)
-  if (['lineup','pattern'].includes(order.skill)) return items.length === order.target.length
-  // Taking everything out can be a valid subtraction.
-  if (order.skill === 'finish') return items.length !== order.initial.length || items.some((item,i) => item !== order.initial[i])
+  if (['lineup','pattern','hop'].includes(order.skill)) return items.length === order.target.length
+  // Taking everything out can be a valid subtraction; balance may start with fruits on the pan.
+  if (['finish','balance'].includes(order.skill)) return items.length !== order.initial.length || items.some((item,i) => item !== order.initial[i])
   return items.length > 0
 }
 
@@ -81,5 +106,5 @@ export function submitTest(game, number, day = localDay()) {
     const tests = {...game.tests, [testKey(game)]:entry}
     return {...game, testing:false, exam:null, tests}
   }
-  return {...game, exam:{...exam, answers, items:exam.orders[number+1].initial}}
+  return {...game, exam:{...exam, answers, items:exam.orders[number+1].initial, heard:false}}
 }

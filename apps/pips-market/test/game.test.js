@@ -1,10 +1,10 @@
 import { adventure, chapters, progressLevel } from '../src/adventure.js'
-import { currentTest, examSize, readyToLock, resultTone, score, startTest, submitTest, testReady, testsForDay } from '../src/exam.js'
+import { canReadExam, currentTest, examSize, markExamRead, readyToLock, resultTone, score, startTest, submitTest, testReady, testsForDay } from '../src/exam.js'
 import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { check, skillOrder, makeOrder, levelFor, skills, total, practiceSize, localDay } from '../src/data.js'
-import { newDay, replayLevel, resetProgress, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame } from '../src/game.js'
+import { newDay, replayLevel, resetProgress, startOrder, complete, advance, matchEquation, choosingEquation, changeMode, loadGame, canReadOrder, markOrderRead } from '../src/game.js'
 import { newMarket, wallet } from '../src/market.js'
 import { spelling, wordOrder, picture } from '../src/words.js'
 import { dailyTotal, legacyTotal, roundSize, runResults } from '../src/schedule.js'
@@ -13,15 +13,36 @@ const copies = (n, item) => Array(n).fill(item)
 
 function solve(o) {
   switch (o.skill) {
+    case 'balance': return copies(o.target, o.unit)
+    case 'fraction': return Array.from({ length: o.target }, (_, i) => i)
+    case 'array': {
+      const rCount = o.mode === 'multiply' ? o.rows : o.mode === 'divide' ? o.exactRows : (o.target % 4 === 0 ? 4 : 3)
+      const cCount = o.mode === 'multiply' ? o.cols : o.target / rCount
+      const cells = []
+      for (let r = 0; r < rCount; r++) for (let c = 0; c < cCount; c++) cells.push(`${r}-${c}`)
+      return cells
+    }
+    case 'chart': return [o.answer]
+    case 'hop': return o.target
     case 'shop': return o.recipe.parts.flatMap((id, i) => copies(o.amounts[i], id))
     case 'mix': return o.recipe.parts
     case 'timer': return [o.target]
     case 'lineup': return o.target
     case 'deal': return [o.answer]
-    case 'pack': return o.z ? [...copies(o.n, o.x), ...copies(o.m, o.y), ...copies(o.extra, o.z)] : o.target ? [...copies(o.target - 1, o.x), o.y] : [...copies(o.n, o.x), ...copies(o.m, o.y)]
+    case 'pack': {
+      const packOf = (type, qty) => o.crates10
+        ? [...copies(Math.floor(qty / 10), `${type}:10`), ...copies(qty % 10, type)]
+        : copies(qty, type)
+      if (o.z) return [...copies(o.n, o.x), ...copies(o.m, o.y), ...copies(o.extra, o.z)]
+      if (o.target) return [...copies(o.target - 1, o.x), o.y]
+      return [...packOf(o.x, o.n), ...(o.m ? packOf(o.y, o.m) : [])]
+    }
     case 'share': return o.counts ? o.counts.flatMap((n, i) => copies(n, i)) : Array.from({length: o.target - o.reserve}, (_, i) => i % o.plates)
-    case 'finish': return o.initial.length > o.target
-      ? o.initial.slice(0, o.target) : [...o.initial, ...copies(o.target - o.initial.length, o.y)]
+    case 'finish': {
+      if (o.crates10) return [...copies(Math.floor(o.target / 10), `${o.x}:10`), ...copies(o.target % 10, o.x)]
+      return o.initial.length > o.target
+        ? o.initial.slice(0, o.target) : [...o.initial, ...copies(o.target - o.initial.length, o.y)]
+    }
     case 'pattern': {
       const pattern = [...o.unit, ...o.unit, ...o.unit.slice(0,3)]
       return pattern.filter((_, i) => !o.prefix[i]).slice(0, o.target.length)
@@ -39,7 +60,8 @@ function solve(o) {
     case 'pay': {
       const coins = []
       let due = o.target
-      for (const coin of [5, 2, 1]) {
+      const denoms = [...(o.denominations ?? [1, 2, 5])].sort((a, b) => b - a)
+      for (const coin of denoms) {
         while (due >= coin) {
           coins.push(coin)
           due -= coin
@@ -648,4 +670,85 @@ test('multiple Level 1 runs across all modes cover all 12 skills with valid orde
       assert.equal(score(currentTest(game).answers), examSize)
     }
   }
+})
+
+test('instructions can only be read aloud once per order, persist across equations/reloads, and allow Spelling replays', () => {
+  const day = '2026-06-15'
+  let game = newDay(null, day)
+  assert.equal(game.order.skill, 'finish')
+  assert.ok(choosingEquation(game))
+  assert.equal(canReadOrder(game), true)
+
+  // Reading once locks it for this order, including across matching the equation and JSON reload.
+  game = markOrderRead(game)
+  assert.equal(canReadOrder(game), false)
+  assert.equal(markOrderRead(game), game)
+  const matched = matchEquation({ ...game, items: [game.order.equation.answer] })
+  assert.equal(canReadOrder(matched), false)
+  assert.equal(canReadOrder(JSON.parse(JSON.stringify(matched))), false)
+
+  // Completing the order resets heard for the solved praise/story bubble (also limited to once).
+  const solved = complete({ ...matched, items: solve(matched.order) })
+  assert.equal(canReadOrder(solved), true)
+  const solvedRead = markOrderRead(solved)
+  assert.equal(canReadOrder(solvedRead), false)
+
+  // Advancing to the next order resets heard.
+  const nextOrder = advance(solvedRead)
+  assert.equal(canReadOrder(nextOrder), true)
+
+  // Spelling orders allow replaying the word during play, but solved celebration is still once.
+  let spellGame = newDay(null, day)
+  for (let i = 0; i < roundSize && spellGame.order.skill !== 'spell'; i++) {
+    spellGame = advance(finishOrder(spellGame))
+  }
+  assert.equal(spellGame.order.skill, 'spell')
+  assert.equal(canReadOrder(spellGame), true)
+  const afterSpellRead = markOrderRead(spellGame)
+  assert.equal(afterSpellRead, spellGame)
+  assert.equal(canReadOrder(afterSpellRead), true)
+  const solvedSpell = complete({ ...afterSpellRead, items: solve(afterSpellRead.order) })
+  assert.equal(canReadOrder(solvedSpell), true)
+  assert.equal(canReadOrder(markOrderRead(solvedSpell)), false)
+
+  // Entering a break screen or starting a Level 1 redo resets heard.
+  let endOfRound = finishDaily(newDay(null, day), roundSize - 1)
+  endOfRound = markOrderRead(finishOrder(endOfRound))
+  assert.equal(canReadOrder(endOfRound), false)
+  const onBreak = advance(endOfRound)
+  assert.equal(onBreak.step, 'break')
+  assert.equal(canReadOrder(onBreak), true)
+  assert.equal(canReadOrder(replayLevel(markOrderRead(onBreak), 1)), true)
+})
+
+test('exam questions allow one read-aloud per non-spelling question, never on read, and unlimited on spell', () => {
+  const day = '2026-06-15'
+  let game = startTest(finishDaily(newDay(null, day)))
+  let sawNonSpell = false
+  let sawSpell = false
+  let sawRead = false
+
+  for (let i = 0; i < examSize; i++) {
+    const order = game.exam.orders[i]
+    if (order.skill === 'read') {
+      sawRead = true
+      assert.equal(canReadExam(game), false)
+      assert.equal(markExamRead(game), game)
+    } else if (order.skill === 'spell') {
+      sawSpell = true
+      assert.equal(canReadExam(game), true)
+      assert.equal(markExamRead(game), game)
+      assert.equal(canReadExam(game), true)
+    } else {
+      sawNonSpell = true
+      assert.equal(canReadExam(game), true)
+      game = markExamRead(game)
+      assert.equal(canReadExam(game), false)
+      // Persists across pause and reload.
+      const resumed = startTest(JSON.parse(JSON.stringify({ ...game, testing: false })))
+      assert.equal(canReadExam(resumed), false)
+    }
+    game = submitTest({ ...game, exam: { ...game.exam, items: solve(order) } }, i, day)
+  }
+  assert.ok(sawNonSpell && sawSpell && sawRead)
 })

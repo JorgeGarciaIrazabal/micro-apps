@@ -1,7 +1,8 @@
 import { Lineup, Deals } from './Challenges.jsx'
+import ExtendedCounter, { BarModel } from './ExtendedCounter.jsx'
 import { useRef, useState } from 'react'
 import { Check, Minus, Plus } from 'lucide-react'
-import { fruits, plural } from './data.js'
+import { countFruit, extraSkills, fruitKind, fruitQty, fruits, plural, sum, totalFruit } from './data.js'
 import { picture } from './words.js'
 
 import { Art, Cooking } from './Cooking.jsx'
@@ -52,24 +53,74 @@ function Supply({ item, add, children, label, target = 'tray', disabled }) {
   </>
 }
 
-function Crates({add, full}) {
+function Crates({add, full, crates10 = false}) {
   return <div className="crates">
-    {fruits.map(type => <Supply key={type} item={type} add={add} label={'Add ' + type} disabled={full}>
-      <Art name={plural(type)}/>
-      <span className="tag">{plural(type)}</span>
-    </Supply>)}
+    {fruits.map(type => crates10 ? (
+      <div key={type} className="crates10Group">
+        <Supply item={type} add={add} label={'Add ' + type} disabled={full}>
+          <Art name={plural(type)}/>
+          <span className="tag">{plural(type)}</span>
+        </Supply>
+        <button type="button" className="crate10Supply" disabled={full}
+          aria-label={'Add box of 10 ' + plural(type)} onClick={() => add(`${type}:10`)}>
+          <Art name={type} icon/>×10
+        </button>
+      </div>
+    ) : (
+      <Supply key={type} item={type} add={add} label={'Add ' + type} disabled={full}>
+        <Art name={plural(type)}/>
+        <span className="tag">{plural(type)}</span>
+      </Supply>
+    ))}
   </div>
 }
 
-function Basket({items, remove}) {
+function Basket({items, remove, change, order, visualHint, storyLevel = 1}) {
+  const showFrame = storyLevel >= 2 && !order?.crates10 && ((order?.level ?? 5) <= 2 || visualHint)
+  const bundleType = order?.crates10 && fruits.find(f => items.filter(x => x === f).length >= 10)
+  const firstBoxIdx = order?.crates10 ? items.findIndex(x => fruitQty(x) === 10) : -1
+
+  function bundleTen() {
+    if (!bundleType || !change) return
+    let removed = 0
+    const next = items.filter(item => {
+      if (item === bundleType && removed < 10) { removed++; return false }
+      return true
+    })
+    change([...next, `${bundleType}:10`])
+  }
+
+  function unpackTen() {
+    if (firstBoxIdx < 0 || !change) return
+    const kind = fruitKind(items[firstBoxIdx])
+    const next = [...items.slice(0, firstBoxIdx), ...items.slice(firstBoxIdx + 1), ...Array(10).fill(kind)]
+    change(next)
+  }
+
   return <div className="basket" data-drop="tray" role="group" aria-label="Fruit basket">
     <Art name="basket"/>
     {!items.length && <span className="empty"><Plus /></span>}
+    {showFrame && <div className="subitizeFrame" aria-hidden="true">
+      {Array.from({length: 10}, (_, i) => <i key={i}/>)}
+    </div>}
     <div className={'packed' + (items.length <= 6 ? ' few' : '')} style={{'--columns': items.length <= 6 ? 3 : items.length <= 8 ? 4 : 5}}>
-      {items.map((type, i) => <button key={type + i} onClick={() => remove(i)} aria-label={'Remove ' + type}>
-        <Art name={type}/>
-      </button>)}
+      {items.map((item, i) => {
+        const isBox = fruitQty(item) === 10
+        const kind = fruitKind(item)
+        return <button key={item + i} className={isBox ? 'crateBundleBtn' : ''}
+          onClick={() => remove(i)} aria-label={'Remove ' + (isBox ? '10 ' + plural(kind) : kind)}>
+          <Art name={kind}/>
+          {isBox && <span className="x10Badge">×10</span>}
+        </button>
+      })}
     </div>
+    {order?.crates10 && (bundleType || firstBoxIdx >= 0 || visualHint) && (
+      <div className="basketTools">
+        {bundleType && <button type="button" onClick={bundleTen}>Bundle 10</button>}
+        {firstBoxIdx >= 0 && items.length <= 15 && <button type="button" onClick={unpackTen}>Unpack ×10</button>}
+        {visualHint && <button type="button" disabled>Total: {totalFruit(items)}</button>}
+      </div>
+    )}
   </div>
 }
 
@@ -121,12 +172,16 @@ function Share({order, items, add, remove}) {
   </>
 }
 
-function Pay({order, items, add, remove}) {
+function Pay({order, items, add, remove, visualHint}) {
+  const denoms = order.denominations ?? [1, 2, 5]
+  const remaining = Math.max(0, order.target - sum(items))
+  const suggested = visualHint ? [...denoms].sort((a, b) => b - a).find(v => v <= remaining) : null
+  const limit = denoms.includes(10) ? Math.min(20, Math.max(order.target, 12)) : order.target
   return <>
     <div className="price"><Art name={order.food}/><span className="tag">{order.price ?? order.target} cents</span></div>
-    <div className="wallet">
-      {[1, 2, 5].map(value => <Supply key={value} label={'Pay ' + value} item={value} add={add} disabled={items.length >= order.target}>
-        <Coin value={value}/>
+    <div className={'wallet' + (denoms.length === 4 ? ' four' : '')}>
+      {denoms.map(value => <Supply key={value} label={'Pay ' + value} item={value} add={add} disabled={items.length >= limit}>
+        <span className={suggested === value ? 'coinGlow' : ''}><Coin value={value}/></span>
       </Supply>)}
     </div>
     <div className="till" data-drop="tray" role="group" aria-label="Payment">
@@ -181,27 +236,41 @@ function Choices({options, items, change}) {
   </div>
 }
 
-export default function Counter({order, items, change, matching, solved}) {
+export default function Counter({order, items, change, matching, solved, visualHint = false, storyLevel = 1}) {
+  const [showBar, setShowBar] = useState(false)
+  if (Object.hasOwn(extraSkills, order.skill)) return <ExtendedCounter {...{order, items, change, visualHint, solved}}/>
   if (order.skill === 'lineup') return <Lineup {...{order,items,change}}/>
   if (order.skill === 'deal') return <Deals {...{order,items,change}}/>
-  if (['shop','mix','timer'].includes(order.skill)) return <Cooking {...{order,items,change,solved}}/>
-  if (matching) return <div className="counter equations">
-    <Art name={order.food ?? order.x} className="storyArt"/>
-    <Choices options={order.equation.choices} items={items} change={change}/>
-  </div>
+  if (['shop','mix','timer'].includes(order.skill)) return <Cooking {...{order,items,change,solved,visualHint}}/>
+  if (matching) {
+    const modelVisible = order.equation?.barModel && (visualHint || showBar)
+    return <div className="counter equations">
+      <Art name={order.food ?? order.x} className="storyArt"/>
+      <div className="eqWrap">
+        {modelVisible && <BarModel model={order.equation.barModel}/>}
+        {order.equation?.barModel && storyLevel >= 5 && !visualHint && (
+          <button type="button" className="barToggle" onClick={() => setShowBar(v => !v)}>
+            {showBar ? 'Hide bar picture' : 'Show bar picture'}
+          </button>
+        )}
+        <Choices options={order.equation.choices} items={items} change={change}/>
+      </div>
+    </div>
+  }
   if (order.passage) return <div className="counter reading">
     <p className="note">{order.passage}</p>
     <Choices options={order.choices} items={items} change={change}/>
   </div>
   const add = value => change([...items, value])
   const remove = at => change(items.filter((_, i) => i !== at))
-  const props = {order, items, add, remove}
+  const props = {order, items, add, remove, visualHint}
+  const basketFull = order.crates10 ? items.length >= 16 : items.length >= 10
   return <div className={'counter ' + order.skill}>
     {order.skill === 'share' ? <Share {...props}/>
       : order.skill === 'spell' ? <Sign order={order} items={items} change={change}/>
       : order.skill === 'read' ? <Pictures order={order} items={items} change={change}/>
       : order.skill === 'pay' ? <Pay {...props}/>
       : order.skill === 'pattern' ? <Skewer {...props}/>
-      : <><Crates add={add} full={items.length >= 10}/><Basket items={items} remove={remove}/></>}
+      : <><Crates add={add} full={basketFull} crates10={Boolean(order.crates10)}/><Basket items={items} remove={remove} change={change} order={order} visualHint={visualHint} storyLevel={storyLevel}/></>}
   </div>
 }

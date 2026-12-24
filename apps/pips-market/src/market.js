@@ -1,3 +1,5 @@
+import { progressLevel } from './adventure.js'
+
 export const sections = ['Decor', 'Friends', 'Magic']
 export const catalog = [
   { id:'sunflowers', name:'Sunflowers', group:0, price:0 },
@@ -17,11 +19,60 @@ export const catalog = [
   { id:'mooncat', name:'Luna', group:2, price:60 },
   { id:'dragon', name:'King Ember', group:2, price:80 },
 ]
+export const trophies = [
+  { id: 'trophy-lantern', name: 'Star Lantern', art: 'star', group: 2, price: 0, unlockLevel: 6, chapterTitle: 'Star parade', spell: ['✦', '#ffd84d', [523, 659, 784, 1047, 1319]] },
+  { id: 'trophy-honey', name: 'Golden Honey', art: 'honey', group: 2, price: 0, unlockLevel: 12, chapterTitle: 'The smallest seat', spell: ['✿', '#ffcb57', [587, 740, 880, 1175]] },
+  { id: 'trophy-gift', name: 'Sky Show Box', art: 'gift', group: 2, price: 0, unlockLevel: 18, chapterTitle: 'The grand finale', spell: ['★', '#ff9ae3', [523, 784, 988, 1047, 1319]] },
+]
+
+export const companions = {
+  nest:    { skill: 'read',     tier2At: 3, title: 'Story Scout',    quote: 'Pipkin chirps for good reading!',     spell: ['♫', '#8ee6ff', [659, 784, 1047]] },
+  kitten:  { skill: 'pattern',  tier2At: 5, title: 'Pattern Wiz',    quote: 'Marmalade purrs at clever patterns!', spell: ['✦', '#ffc478', [587, 740, 880]] },
+  puppy:   { skill: 'hop',      tier2At: 5, title: 'Delivery Champ', quote: 'Biscuit loves skip-counting routes!', spell: ['★', '#ffe477', [523, 659, 784]] },
+  panda:   { skill: 'balance',  tier2At: 5, title: 'Scale Master',   quote: 'Bamboo keeps every scale level!',     spell: ['✿', '#9bf0b3', [523, 659, 880]] },
+  unicorn: { skill: 'fraction', tier2At: 5, title: 'Slice Artist',   quote: 'Sugarplum cuts sparkling slices!',    spell: ['♥', '#ff89d5', [784, 988, 1175]] },
+  mooncat: { skill: 'chart',    tier2At: 5, title: 'Star Counter',   quote: 'Luna reads every market chart!',      spell: ['☾', '#f5d8ff', [523, 784, 1047]] },
+  dragon:  { skill: 'array',    tier2At: 5, title: 'Head Baker',     quote: 'King Ember bakes neat golden rows!',  spell: ['✦', '#ffb342', [262, 392, 523, 659, 784]] },
+}
+
 export const mailLimit = 3
 export const mailStars = 3
 export const hatched = market => market.letters >= 3
-export const artFor = (id, market) => id === 'nest' && hatched(market) ? 'bluebird' : id
+export const isTrophy = id => trophies.some(t => t.id === id)
+export const decorById = id => catalog.find(entry => entry.id === id) ?? trophies.find(entry => entry.id === id)
+export const unlockedTrophies = game => trophies.filter(t => progressLevel(game) > t.unlockLevel)
+export const artFor = (id, market) => {
+  if (id === 'nest' && hatched(market)) return 'bluebird'
+  return trophies.find(t => t.id === id)?.art ?? id
+}
 export const nameFor = (item, market) => item.id === 'nest' && hatched(market) ? 'Pipkin' : item.name
+
+export function companionProgress(game, id) {
+  const comp = companions[id]
+  if (!comp) return null
+  const item = catalog.find(entry => entry.id === id)
+  if (!item) return null
+  const isOwned = id === 'nest' ? hatched(game.market) : owned(game.market, item)
+  const count = (game.results ?? []).filter(r => r.skill === comp.skill && r.clean).length
+  return {
+    id,
+    name: nameFor(item, game.market),
+    owned: isOwned,
+    rank: !isOwned ? 0 : count >= comp.tier2At ? 2 : 1,
+    count,
+    target: comp.tier2At,
+    ...comp,
+  }
+}
+
+export function activeBuddyFor(game, skill) {
+  for (const id of Object.keys(companions)) {
+    if (companions[id].skill !== skill) continue
+    const progress = companionProgress(game, id)
+    if (progress?.rank === 2) return progress
+  }
+  return null
+}
 
 export function newMarket() {
   return {
@@ -56,9 +107,15 @@ export function openSpot(market, item) {
 
 export function place(game, id, position) {
   const {market} = game
-  const item = catalog.find(entry => entry.id === id)
-  if (!item || (!owned(market,item) && wallet(game).available < item.price)) return game
-  const paid = owned(market,item) ? market.paid : {...market.paid, [id]:item.price}
+  const item = decorById(id)
+  if (!item) return game
+  const trophy = isTrophy(id)
+  if (trophy) {
+    if (progressLevel(game) <= item.unlockLevel) return game
+  } else if (!owned(market,item) && wallet(game).available < item.price) {
+    return game
+  }
+  const paid = trophy || owned(market,item) ? market.paid : {...market.paid, [id]:item.price}
   // Keep the most recently moved item last so it can accompany the next order.
   const layout = {...market.layout}
   delete layout[id]
@@ -134,9 +191,19 @@ export function letterFor(game) {
   return {...puzzle, key:day+'-'+serial, number:market.today+1}
 }
 
+export function canReadLetter(game, letter = letterFor(game)) {
+  return Boolean(letter && game.market.heardLetter !== letter.key)
+}
+
+export function markLetterRead(game, key) {
+  const letter = letterFor(game)
+  if (!letter || letter.key !== key || game.market.heardLetter === key) return game
+  return { ...game, market: { ...game.market, heardLetter: key } }
+}
+
 export function deliver(game, key, answer) {
   const letter = letterFor(game)
   if (!letter || letter.key !== key || answer !== letter.answer) return game
-  const {market} = game
+  const { heardLetter: _, ...market } = game.market
   return {...game, market:{...market, letters:market.letters+1, today:market.today+1}}
 }

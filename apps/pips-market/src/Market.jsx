@@ -1,12 +1,15 @@
+import { storyLevel } from './adventure.js'
 import { prepareVoice, speak, stopReading } from './voice.js'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, Heart, Lightbulb, Minus, Moon, Move, Plus, Sun, Volume2, X } from 'lucide-react'
+import { ArrowLeft, Check, Heart, Lightbulb, Minus, Moon, Move, Plus, Sun, Volume2, VolumeX, X } from 'lucide-react'
 import { Art } from './Cooking.jsx'
 import { chime } from './game.js'
 import {
-  artFor, catalog, deliver, fit, hatched, letterFor, mailLimit, mailStars, nameFor,
-  openSpot, owned, place, putAway, sections, wallet,
+  artFor, canReadLetter, catalog, companionProgress, companions, decorById, deliver, fit, hatched, isTrophy,
+  letterFor, mailLimit, mailStars, markLetterRead, nameFor, openSpot, owned, place, putAway, sections,
+  trophies, unlockedTrophies, wallet,
 } from './market.js'
+import { allSkills } from './data.js'
 import './Market.css'
 
 export function Stars({count}) {
@@ -42,11 +45,22 @@ function Mail({game, setGame, back}) {
   const [feedback, setFeedback] = useState('')
   const [voiceError, setVoiceError] = useState(false)
   const letter = letterFor(game)
+  const canRead = canReadLetter(game, letter)
   const justHatched = success && market.letters === 3
   useEffect(() => {
-    if (game.sound && !success) prepareVoice(letter?.text)
+    if (game.sound && !success && canRead) prepareVoice(letter?.text)
     return () => prepareVoice(null)
-  }, [game.sound, success, letter?.text])
+  }, [game.sound, success, canRead, letter?.text])
+
+  function readLetter() {
+    if (!canReadLetter(game, letter)) return
+    const key = letter.key
+    setGame(prev => markLetterRead(prev, key))
+    speak(letter.text + (feedback ? ' ' + feedback : ''), () => {
+      setVoiceError(true)
+      setGame(prev => prev.market.heardLetter === key ? { ...prev, market: { ...prev.market, heardLetter: null } } : prev)
+    })
+  }
 
   function choose(answer) {
     if (answer !== letter.answer) {
@@ -88,7 +102,7 @@ function Mail({game, setGame, back}) {
         <p className="mailFeedback" role="status">{feedback}</p>
         <div className="mailTools">
           <button onClick={() => setFeedback(letter.hint)}><Lightbulb/> Hint</button>
-          <button onClick={() => speak(letter.text + ' ' + feedback, () => setVoiceError(true))}><Volume2/> Read aloud</button>
+          <button disabled={!canRead} onClick={readLetter}>{canRead ? <Volume2/> : <VolumeX/>} {canRead ? 'Read aloud' : 'Already read'}</button>
         </div>
         {voiceError && <small>This browser can’t read aloud.</small>}
       </>}
@@ -103,9 +117,17 @@ const spells = {
   cottage: ['✿', '#ffd3ec', [659,784,988]],
   mooncat: ['☾', '#f5d8ff', [523,784,1047]],
   carousel: ['♫', '#fff477', [523,659,784,659,880,1047]],
+  ...Object.fromEntries(trophies.map(t => [t.id, t.spell])),
 }
 
-function Diorama({market, selected, preview, select, move, toggleNight, spell, cast}) {
+function spellFor(game, id, extended = false) {
+  if (spells[id]) return spells[id]
+  if (!extended) return null
+  const comp = companionProgress(game, id)
+  return comp?.rank === 2 ? comp.spell : null
+}
+
+function Diorama({game, market, extended, selected, preview, select, move, toggleNight, spell, cast}) {
   const field = useRef(null)
   const drag = useRef(null)
   const [moving, setMoving] = useState(null)
@@ -151,18 +173,22 @@ function Diorama({market, selected, preview, select, move, toggleNight, spell, c
     }}>
     {market.night && <Lights/>}
     {Object.entries(positions).map(([id,p]) => {
-      const item = catalog.find(entry => entry.id === id)
+      const item = decorById(id)
+      if (!item) return null
+      const comp = extended ? companionProgress(game, id) : null
+      const trophy = isTrophy(id)
+      const activeSpell = spellFor(game, id, extended)
       return <button key={id} aria-label={'Move ' + nameFor(item,market)}
         style={{left:p.x+'%',top:p.y+'%',width:p.size+'%',zIndex:id === selected ? 105 : Math.round(p.y)}}
-        className={'prop prop-' + id + (selected === id ? ' picked' : '') + (item.group === 2 ? ' enchanted' : '')}
-        onClick={() => { select(id); if (spells[id] && market.layout[id]) cast(id) }} onKeyDown={e => nudge(e,id,p)}
+        className={'prop prop-' + id + (selected === id ? ' picked' : '') + (item.group === 2 ? ' enchanted' : '') + (comp?.rank === 2 ? ' master' : '') + (trophy ? ' trophy' : '')}
+        onClick={() => { select(id); if (activeSpell && market.layout[id]) cast(id) }} onKeyDown={e => nudge(e,id,p)}
         onPointerDown={e => start(e,id)} onPointerMove={slide} onPointerUp={stop} onPointerCancel={stop}>
         <Art name={artFor(id,market)}/>
       </button>
     })}
-    {spell && positions[spell.id] && <div key={spell.tick} className="spellBurst" aria-hidden="true"
-      style={{left:positions[spell.id].x+'%',top:positions[spell.id].y+'%',color:spells[spell.id][1]}}>
-      {Array.from({length:16}, (_,i) => <i key={i} style={{'--angle':i*22.5+'deg','--reach':(3+i%4)+'em'}}>{spells[spell.id][0]}</i>)}
+    {spell && positions[spell.id] && spellFor(game, spell.id, extended) && <div key={spell.tick} className="spellBurst" aria-hidden="true"
+      style={{left:positions[spell.id].x+'%',top:positions[spell.id].y+'%',color:spellFor(game, spell.id, extended)[1]}}>
+      {Array.from({length:16}, (_,i) => <i key={i} style={{'--angle':i*22.5+'deg','--reach':(3+i%4)+'em'}}>{spellFor(game, spell.id, extended)[0]}</i>)}
     </div>}
     {hatched(market) && <button className="nightToggle" onClick={toggleNight}>
       {market.night ? <><Sun/> Day</> : <><Moon/> Night</>}
@@ -179,10 +205,14 @@ export default function Market({game, setGame}) {
   const [preview, setPreview] = useState(null)
   const [mail, setMail] = useState(false)
   const [spell, setSpell] = useState(null)
-  const item = catalog.find(entry => entry.id === selected)
+  const item = decorById(selected)
   const onScene = market.layout[selected]
   const pos = preview ?? onScene
   const wish = catalog.find(entry => entry.id === market.wish)
+  const earnedTrophies = unlockedTrophies(game)
+  const extended = storyLevel(game) >= 2
+  const selectedComp = extended && selected ? companionProgress(game, selected) : null
+  const selectedTrophy = selected ? isTrophy(selected) : false
 
   function update(changes) {
     setGame(g => ({...g,market:{...g.market,...changes}}))
@@ -191,7 +221,8 @@ export default function Market({game, setGame}) {
     if (id === selected) return
     setSelected(id)
     if (!id) return setPreview(null)
-    const entry = catalog.find(it => it.id === id)
+    const entry = decorById(id)
+    if (!entry) return setPreview(null)
     setTab(entry.group)
     setPreview(market.layout[id] ? null : openSpot(market,entry))
   }
@@ -203,11 +234,12 @@ export default function Market({game, setGame}) {
     move(selected,fit(pos.x,pos.y,pos.size+by))
   }
   function cast(id) {
-    if (game.sound) chime(spells[id][2])
+    const activeSpell = spellFor(game, id, extended)
+    if (game.sound && activeSpell) chime(activeSpell[2])
     setSpell(prev => ({id,tick:(prev?.tick ?? 0)+1}))
   }
   function placeHere() {
-    if (spells[selected]) cast(selected)
+    if (spellFor(game, selected, extended)) cast(selected)
     else if (game.sound) chime([587,740,880])
     setGame(g => place(g,selected,pos))
     setPreview(null)
@@ -237,13 +269,15 @@ export default function Market({game, setGame}) {
     {mail ? <Mail game={game} setGame={setGame} back={back}/> :
     <div className="studioBody">
       <div className="workshop">
-        <Diorama market={market} selected={selected} preview={preview} select={select} move={move} spell={spell} cast={cast}
+        <Diorama game={game} market={market} extended={extended} selected={selected} preview={preview} select={select} move={move} spell={spell} cast={cast}
           toggleNight={() => update({night:!market.night})}/>
         <div className="selection" aria-live="polite">
           {item ? <>
             <div className="itemHeading">
               <strong>{nameFor(item,market)}</strong>
-              {!owned(market,item) && <button aria-label="Save as star goal" aria-pressed={market.wish === selected}
+              {selectedComp?.rank === 2 && <span className="tierBadge">★ {selectedComp.title}</span>}
+              {selectedTrophy && <span className="tierBadge">★ Level {item.unlockLevel} Prize</span>}
+              {!selectedTrophy && !owned(market,item) && <button aria-label="Save as star goal" aria-pressed={market.wish === selected}
                 onClick={() => update({wish: market.wish === selected ? null : selected})}><Heart/></button>}
               <button className="clearPick" onClick={() => select(null)} aria-label="Clear selection"><X/></button>
             </div>
@@ -251,11 +285,13 @@ export default function Market({game, setGame}) {
               <button aria-label="Make smaller" disabled={pos.size <= 10} onClick={() => resize(-3)}><Minus/></button>
               <button aria-label="Make bigger" disabled={pos.size >= 25} onClick={() => resize(3)}><Plus/></button>
               {onScene ? <button className="storeAway" onClick={() => {setGame(g => putAway(g,selected)); select(null)}}>Put away</button>
-                : remaining > 0 && !owned(market,item) ? <button className="need" onClick={() => setMail(true)}>Need {remaining} more <Art icon name="star"/></button>
-                : <button className="green" onClick={placeHere}>{owned(market,item) ? 'Place here' : <>Buy for <Stars count={item.price}/></>}</button>}
+                : !selectedTrophy && remaining > 0 && !owned(market,item) ? <button className="need" onClick={() => setMail(true)}>Need {remaining} more <Art icon name="star"/></button>
+                : <button className="green" onClick={placeHere}>{selectedTrophy || owned(market,item) ? 'Place here' : <>Buy for <Stars count={item.price}/></>}</button>}
             </div>
-            <small>{market.wish === selected ? 'Star goal saved! Each order earns one star.' :
-              onScene && spells[selected] ? 'Tap it for magic! Drag to move it.' : 'Drag or tap a spot to move it.'}</small>
+            <small>{selectedComp?.rank === 2 ? selectedComp.quote + ' Tap for a cheer!'
+              : selectedComp?.rank === 1 ? `${selectedComp.count}/${selectedComp.target} clean ${allSkills[selectedComp.skill]} orders to become ${selectedComp.title}!`
+              : market.wish === selected ? 'Star goal saved! Each order earns one star.'
+              : onScene && spellFor(game, selected, extended) ? 'Tap it for magic! Drag to move it.' : 'Drag or tap a spot to move it.'}</small>
           </> : <>
             <strong><Move/> Tap to preview. Drag to decorate!</strong>
             <small>Each order earns a star. Bought items are yours to keep.</small>
@@ -270,14 +306,22 @@ export default function Market({game, setGame}) {
         <div className="wares">
           {catalog.filter(entry => entry.group === tab).map(entry => {
             const name = nameFor(entry, market)
+            const comp = extended ? companionProgress(game, entry.id) : null
             return <button key={entry.id} aria-label={name} aria-pressed={entry.id === selected} onClick={() => select(entry.id)}>
               <Art name={artFor(entry.id,market)}/>
               <span>{name}</span>
-              {owned(market,entry) ? <small><Check/>{market.layout[entry.id] ? 'Placed' : 'Yours'}</small>
+              {owned(market,entry) ? <small><Check/>{comp?.rank === 2 ? '★ Star' : market.layout[entry.id] ? 'Placed' : 'Yours'}</small>
                 : <Stars count={entry.price}/>}
               {market.wish === entry.id && <Heart/>}
             </button>
           })}
+          {tab === 2 && earnedTrophies.map(trophy => (
+            <button key={trophy.id} className="trophyTile" aria-label={trophy.name} aria-pressed={trophy.id === selected} onClick={() => select(trophy.id)}>
+              <Art name={artFor(trophy.id, market)}/>
+              <span>{trophy.name}</span>
+              <small><Check/>{market.layout[trophy.id] ? 'Placed' : 'Prize'}</small>
+            </button>
+          ))}
         </div>
         <button className="eggBanner" onClick={() => setMail(true)}>
           <Art name={artFor('nest',market)}/>

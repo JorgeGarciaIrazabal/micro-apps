@@ -52,8 +52,9 @@ export function recipeOrder(index, base, trip, mode, level = 1, goal = total) {
     const paid = cost < 12 ? 15 : cost < 19 ? 20 : 30
     const coupon = mode === 'Practice' ? 2 : 1 + level % 3
     const target = paid - cost + coupon
-    return { ...common, skill:'pay', checkout:true, food:'basket', price:cost, paid, target, coupon,
-      equation: mode === 'Practice' ? null : equation(paid, -cost, coupon, 'Take away the bill. The coupon gives you money back.', () => (cost + index) % 3),
+    const denominations = level >= 3 ? [1, 2, 5, 10] : [1, 2, 5]
+    return { ...common, skill:'pay', checkout:true, food:'basket', price:cost, paid, target, coupon, denominations,
+      equation: mode === 'Practice' ? null : equation(paid, -cost, coupon, 'Take away the bill. The coupon gives you money back.', () => (cost + index) % 3, ['Paid', 'Bill', 'Coupon']),
       prompt:`My bag costs ${cost} cents. I save ${coupon} with a coupon and pay ${paid}. My change?`,
       action:'Count out the change from the shop.' }
   }
@@ -70,6 +71,26 @@ export function recipeOrder(index, base, trip, mode, level = 1, goal = total) {
       action:'Tap the ingredients in recipe order.' }
   }
   if (step === 14) {
+    if (level >= 5 && mode !== 'Practice') {
+      const hour = 1 + ((level + index) % 10)
+      const startMin = [5, 10, 15, 20][(level + index) % 4]
+      const duration = Math.min(recipe.minutes, 50 - startMin)
+      const cooling = level >= 6 && startMin + duration + 5 <= 55 ? 5 : 0
+      const target = startMin + duration + cooling
+      const startClock = `${hour}:${String(startMin).padStart(2, '0')}`
+      return {
+        ...common,
+        skill: 'timer',
+        recipe,
+        target,
+        clock: { hour, startMin, duration, cooling },
+        prompt: cooling
+          ? `It is ${startClock} now. Bake for ${duration} minutes and cool for ${cooling}. Set the clock to when we eat!`
+          : `It is ${startClock} now. Bake for ${duration} minutes. Set the clock to when it’s ready!`,
+        clue: `Start at ${startClock} and count forward ${duration + cooling} minutes.`,
+        action: 'Move the clock hands to the ready time.',
+      }
+    }
     const elapsed = 2 + (level - 1 + index + recipe.minutes) % 5
     if (mode !== 'Practice' && level >= 3 && level % 2) {
       const cooling = 2 + level % 4
@@ -129,7 +150,10 @@ export function cookingCheck(order, items) {
     if (items.some((id,i) => id !== order.recipe.parts[i])) return 'Check the order. Tap a step to take it out.'
   }
   if (order.skill === 'timer' && items[0] !== order.target) {
-    return (items[0] ?? 0) < order.target ? 'A little longer! Check the minutes.' : 'Too long! Take off some minutes.'
+    const current = items[0] ?? (order.clock ? order.clock.startMin : 0)
+    return current < order.target
+      ? (order.clock ? 'Move the minute hand a little further forward!' : 'A little longer! Check the minutes.')
+      : (order.clock ? 'Too far ahead! Turn the minute hand back.' : 'Too long! Take off some minutes.')
   }
   return ''
 }

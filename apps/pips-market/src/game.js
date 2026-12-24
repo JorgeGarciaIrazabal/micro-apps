@@ -9,9 +9,20 @@ export const storageKey = 'pips-market-v1'
 export function startOrder(game, index) {
   const trip = game.trip ?? journey(game.results, index)
   const goal = dailyTotal(game)
-  const base = makeOrder(game.day, index, game.results, game.mode, goal, runId(game))
-  const order = recipeOrder(index, base, trip, game.mode, storyLevel(game), goal)
-  return { ...game, trip, index, order, items: order.initial, undo: [], step: 'play', tries: 0, helped: false, equationClean: null }
+  const story = storyLevel(game)
+  const base = makeOrder(game.day, index, game.results, game.mode, goal, runId(game), story, game.tests)
+  const order = recipeOrder(index, base, trip, game.mode, story, goal)
+  return { ...game, trip, index, order, items: order.initial, undo: [], step: 'play', tries: 0, helped: false, equationClean: null, heard: false }
+}
+
+export function canReadOrder(game) {
+  if (game.step === 'play' && game.order?.skill === 'spell') return true
+  return !game.heard
+}
+
+export function markOrderRead(game) {
+  if (game.step === 'play' && game.order?.skill === 'spell') return game
+  return game.heard ? game : { ...game, heard: true }
 }
 
 export function choosingEquation(game) {
@@ -30,10 +41,11 @@ export function changeMode(game, mode) {
 }
 
 export function newDay(previous, day = localDay()) {
+  const { heardLetter: _, ...prevMarket } = previous?.market ?? newMarket()
   return startOrder({
     tests: previous?.tests ?? {},
     day, dailyTotal: total, results: previous?.results ?? [], sound: previous?.sound ?? true,
-    market: { ...(previous?.market ?? newMarket()), today:0 },
+    market: { ...prevMarket, today:0 },
     mode: previous?.mode ?? 'Stretch',
     read: previous?.read ?? false, pin: previous?.pin ?? null,
   }, 0)
@@ -90,13 +102,13 @@ export function complete(game) {
   }
   if (run) result.run = run
   if (replay) result.replay = true
-  return { ...game, trip:updateJourney(game.trip, order, index, game.items), step: 'solved', results: [...game.results, result] }
+  return { ...game, trip:updateJourney(game.trip, order, index, game.items), step: 'solved', heard: false, results: [...game.results, result] }
 }
 
 export function advance(game, recipe) {
   const next = game.index + 1
   if (game.step === 'solved' && next % roundSize === 0) {
-    return { ...game, step: next >= dailyTotal(game) ? 'reward' : 'break' }
+    return { ...game, step: next >= dailyTotal(game) ? 'reward' : 'break', heard: false }
   }
   if (game.step === 'reward' || next === 5) {
     return startOrder({...game, trip:journey(game.results, next, recipe ?? (next === 5 ? game.trip.recipe : undefined))}, next)

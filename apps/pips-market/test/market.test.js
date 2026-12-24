@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { advance, complete, loadGame, matchEquation, newDay, storageKey } from '../src/game.js'
 import { localDay } from '../src/data.js'
 import {
-  catalog, deliver, fit, hatched, letterFor, mailLimit, mailStars, owned, place, putAway, wallet,
+  canReadLetter, catalog, deliver, fit, hatched, letterFor, mailLimit, mailStars, markLetterRead, owned, place, putAway, wallet,
 } from '../src/market.js'
 
 test('older saves get credit for prior orders without losing the in-progress game', () => {
@@ -92,4 +92,28 @@ test('Star Mail has three unique choices, pays once per letter and stops at thre
       assert.equal(deliver(game,'stale','wrong'),game)
     }
   }
+})
+
+test('Star Mail letters can only be read aloud once per letter and reset on delivery or a new day', () => {
+  let game = newDay(null, '2026-12-01')
+  const first = letterFor(game)
+  assert.equal(canReadLetter(game, first), true)
+
+  game = markLetterRead(game, first.key)
+  assert.equal(canReadLetter(game, first), false)
+  assert.equal(markLetterRead(game, first.key), game)
+  assert.equal(canReadLetter(JSON.parse(JSON.stringify(game)), first), false)
+
+  // Delivering advances to the next letter and clears heardLetter.
+  game = deliver(game, first.key, first.answer)
+  assert.equal(game.market.heardLetter, undefined)
+  const second = letterFor(game)
+  assert.equal(canReadLetter(game, second), true)
+
+  // Marking read on the second letter then rolling over to a new day clears heardLetter.
+  game = markLetterRead(game, second.key)
+  assert.equal(canReadLetter(game, second), false)
+  const tomorrow = newDay(game, '2026-12-02')
+  assert.equal(tomorrow.market.heardLetter, undefined)
+  assert.equal(canReadLetter(tomorrow), true)
 })

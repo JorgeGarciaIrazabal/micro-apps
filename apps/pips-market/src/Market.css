@@ -102,9 +102,24 @@ dialog.decorate {
 .prop-nest img, .prop-puppy img, .prop-panda img, .prop-kitten img { animation:petHello 4s ease-in-out infinite; transform-origin:50% 92% }
 .prop-balloons img, .prop-mooncat img, .prop-dragon img { animation:soar 2.7s ease-in-out infinite }
 .prop.enchanted img { filter:drop-shadow(0 0 7px #ffeca6) drop-shadow(0 4px 2px #48220b47) }
-.prop.enchanted::before,.prop.enchanted::after { content:'✦'; position:absolute; color:#fffcaa; font-size:1.45em; text-shadow:0 0 7px #fff358; animation:twinkle 1.9s infinite }
-.prop.enchanted::before { left:1%; top:24% }
+.prop.master img, .prop.trophy img { filter:drop-shadow(0 0 8px #ffd74f) drop-shadow(0 4px 2px #48220b47) }
+.prop.enchanted::before,.prop.enchanted::after,
+.prop.master::before, .prop.trophy::before { content:'✦'; position:absolute; color:#fffcaa; font-size:1.45em; text-shadow:0 0 7px #fff358; animation:twinkle 1.9s infinite }
+.prop.enchanted::before, .prop.master::before, .prop.trophy::before { left:1%; top:24% }
 .prop.enchanted::after { right:8%; top:-1%; animation-delay:-.8s }
+.tierBadge {
+  font-size: .78em;
+  font-weight: 700;
+  color: #7c450d;
+  background: linear-gradient(#fff3b8, #ffd970);
+  padding: .12em .55em;
+  border-radius: 1.5em;
+  box-shadow: 0 2px 0 #d9a441;
+}
+.wares button.trophyTile {
+  border-color: #f0bc4d;
+  background: linear-gradient(#fff9db, #ffe9a8);
+}
 @keyframes twinkle { 50% { opacity:.25; transform:scale(.3) rotate(90deg) } }
 @keyframes petHello { 35%,60% {transform:none} 47% {transform:rotate(-6deg) scale(1.04)} }
 @keyframes soar { 50% {transform:translateY(-6%) rotate(3deg)} }
@@ -168,6 +183,7 @@ dialog.decorate {
 .postChoices button { background:white; font-size:1.1em; color:#573723; border-radius:.62em; box-shadow:var(--shadow); min-width:3em; padding:.5em .8em }
 .post .mailFeedback { min-height:1.5em; font-size:.85em; color:#84451b }
 .mailTools button { padding:.5em .7em; border-radius:2em; background:#fffdf2; font-size:.83em }
+.mailTools button:disabled { background:#efe4ce; color:#8c7868; opacity:.65 }
 
 @media (max-width:1150px) {
   header:has(.shopLink) .navButton span { display:none }

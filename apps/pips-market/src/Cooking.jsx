@@ -1,5 +1,6 @@
 import './Cooking.css'
 import { Check, LockKeyhole, Minus, Plus } from 'lucide-react'
+import { AnalogClock } from './ExtendedCounter.jsx'
 import { labels, recipeFor, recipes, unlocked } from './recipes.js'
 
 export function Art({ name, icon = false, compact = false, ...props }) {
@@ -95,7 +96,8 @@ function Mix({order, items, change, solved}) {
   </div>
 }
 
-function Timer({order, items, change, solved}) {
+function Timer({order, items, change, solved, visualHint}) {
+  if (order.clock) return <AnalogClock {...{order, items, change, solved, visualHint}}/>
   const minutes = items[0] ?? 0
   return <div className="counter timing">
     <Art className={solved ? 'reveal' : 'bowl'} name={solved ? order.recipe.id : 'bowl'}/>

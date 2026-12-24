@@ -7,11 +7,11 @@ import Counter from './Counter.jsx'
 import { Art } from './Cooking.jsx'
 import Panels from './Panels.jsx'
 import { MarketEdges, Stars } from './Market.jsx'
-import { catalog, wallet } from './market.js'
+import { activeBuddyFor, artFor, catalog, wallet } from './market.js'
 import { stages, stageFor } from './recipes.js'
-import { check, hint, localDay, praise } from './data.js'
+import { check, hint, localDay, praise, visualHintFor } from './data.js'
 import { dailyTotal, roundSize, runId, total } from './schedule.js'
-import { advance, changeMode, chime, choosingEquation, complete, loadGame, matchEquation, newDay, replayLevel, resetProgress, storageKey } from './game.js'
+import { advance, canReadOrder, changeMode, chime, choosingEquation, complete, loadGame, markOrderRead, matchEquation, newDay, replayLevel, resetProgress, storageKey } from './game.js'
 
 function Header({game, show, toggleSound}) {
   const {index, step, sound} = game
@@ -41,7 +41,7 @@ function Header({game, show, toggleSound}) {
 }
 
 function Request({text}) {
-  return text.split(/(\d+ (?:apples?|pears?|strawberr(?:ies|y)|coins?|cents?|donuts?|cookies?|croissants?|fruits?)|\d+ (?:more|fewer) \w+)/).map((part, i) => {
+  return text.split(/(\d+\/\d+|\d+:\d{2}|\d+ (?:apples?|pears?|strawberr(?:ies|y)|coins?|cents?|donuts?|cookies?|croissants?|fruits?|rows?|minutes?|boxes?|stalls?)|\d+ (?:more|fewer) \w+)/).map((part, i) => {
     if (i % 2 === 0) return part
     const type = part.includes('apple') ? 'apple' : part.includes('pear') ? 'pear' : part.includes('strawberr') ? 'berry' : ''
     return <strong key={i} className={type}>{part}</strong>
@@ -50,8 +50,7 @@ function Request({text}) {
 
 const question = 'Which equation matches the story?'
 
-function requestFor(game, automatic = false) {
-  if (automatic && game.order.skill === 'read') return game.order.action
+function requestFor(game) {
   return spokenPrompt(game.order) + (choosingEquation(game) ? ' ' + question : '')
 }
 
@@ -60,24 +59,28 @@ export default function App() {
   const [panel, setPanel] = useState(null)
   const [feedback, setFeedback] = useState('')
   const [warning, setWarning] = useState('')
-  const {order, step, items, undo, sound, read, index} = game
+  const [hintStep, setHintStep] = useState(0)
+  const {order, step, items, undo, sound, index} = game
   const solved = step === 'solved'
+  const canRead = canReadOrder(game)
   const wish = catalog.find(entry => entry.id === game.market.wish)
   const matching = choosingEquation(game)
   const story = adventure(game)
+  const buddy = story.level >= 2 ? activeBuddyFor(game, order.skill) : null
   const goal = dailyTotal(game)
   const opening = solved && index === 0
   const storyMoment = opening || (solved && goal === total && index === goal - 2)
   const prompt = storyMoment ? story.text : solved ? praise(order, items) : order.prompt
 
   useEffect(() => {
+    setHintStep(0)
+  }, [order, matching, step])
+
+  useEffect(() => {
     if (!sound || game.testing || panel) return
-    if (step === 'play') prepareVoice(requestFor(game))
-    else if (read && solved && (index + 1) % roundSize !== 0) {
-      prepareVoice(requestFor(advance(game), true))
-    }
+    if (step === 'play' && canReadOrder(game)) prepareVoice(requestFor(game))
     return () => prepareVoice(null)
-  }, [sound, game.testing, panel, step, order, matching, read])
+  }, [sound, game.testing, panel, step, order, matching, game.heard])
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(game)) }
@@ -105,13 +108,27 @@ export default function App() {
     return () => clearTimeout(timeout)
   }, [warning])
 
-  function say(text, onStart) {
-    speak(text, () => setWarning('Read-aloud isn’t available in this browser.'), onStart)
+  function say(text, onStart, onError) {
+    speak(text, () => {
+      setWarning('Read-aloud isn’t available in this browser.')
+      onError?.()
+    }, onStart)
   }
   function listen(text, readingHelp = false) {
-    setGame({...game, sound:true, read:true})
-    say(text, readingHelp ? () => setGame(prev =>
-      prev.order === order && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined)
+    if (!canReadOrder(game)) return
+    const currentOrder = order
+    const currentStep = step
+    setGame(prev => {
+      const marked = markOrderRead(prev)
+      return marked.sound ? marked : { ...marked, sound: true }
+    })
+    say(
+      text,
+      readingHelp ? () => setGame(prev =>
+        prev.order === currentOrder && prev.step === 'play' ? {...prev, helped:true} : prev) : undefined,
+      () => setGame(prev =>
+        prev.order === currentOrder && prev.step === currentStep ? {...prev, heard:false} : prev),
+    )
   }
   function readOrder() {
     const request = solved ? (storyMoment ? praise(order, items) + ' ' + prompt : prompt) : requestFor(game)
@@ -146,8 +163,19 @@ export default function App() {
   function help(message, isHint) {
     setGame({...game, helped: game.helped || isHint, tries: game.tries + (isHint ? 0 : 1)})
     setFeedback(message)
-    if (read) say(message)
-    else if (sound) chime(isHint ? [660, 826] : [425, 360])
+    if (sound) chime(isHint ? [660, 826] : [425, 360])
+  }
+  function requestHint() {
+    if (story.level <= 1 || matching) {
+      if (matching) setHintStep(s => Math.max(1, s))
+      return help(matching ? order.equation.clue : hint(order, items), true)
+    }
+    if (hintStep === 0) {
+      setHintStep(1)
+      return help(visualHintFor(order, items) || hint(order, items), true)
+    }
+    setHintStep(2)
+    return help(hint(order, items), true)
   }
   function serve() {
     if (matching) {
@@ -155,7 +183,6 @@ export default function App() {
       const updated = matchEquation(game)
       if (updated === game) return help(order.equation.clue, false)
       if (sound) chime([523, 784])
-      if (read) say('That’s it! ' + order.action)
       setGame(updated)
       setFeedback('')
       return
@@ -164,14 +191,6 @@ export default function App() {
     if (problem) return help(problem, false)
     const updated = complete(game)
     if (sound) chime([523, 659, 784, 1047])
-    if (read) {
-      // Keep automatic celebrations short. Read aloud still gives the full solution.
-      if (index === 0 || (goal === total && index === goal - 2)) say(adventure(updated).text)
-      else if (order.equation) say('You got it!')
-      else if (order.skill === 'spell') say('My sign is ready!')
-      else if (order.skill === 'read') say('Great reading!')
-      else say(praise(order, items))
-    }
     setGame(updated)
     setFeedback('')
   }
@@ -180,9 +199,6 @@ export default function App() {
     setGame(updated)
     setPanel(null)
     stopReading()
-    if (read && updated.step === 'play') {
-      say(requestFor(updated, true))
-    }
     if (sound && updated.step === 'reward') chime([523, 784, 880, 1047, 1319])
   }
 
@@ -194,19 +210,26 @@ export default function App() {
       {index < goal && <button className="chapterLink" onClick={() => show('progress')}>
         <Art icon name={story.art}/>Level {story.level} · {story.title}
       </button>}
+      {buddy && !solved && <div className="buddyCheer" aria-live="polite">
+        <Art icon name={artFor(buddy.id, game.market)}/>
+        <span>★ {buddy.name}: {buddy.title}</span>
+      </div>}
       <MarketEdges market={game.market} show={show}/>
       <div className="customer" key={runId(game) + '-' + index}>
         <Art fetchPriority="high" name={order.friend} className="animal"/>
         <div className="bubble">
           <p aria-live="polite" className={prompt.length > 60 ? 'long' : ''}><Request text={prompt}/></p>
-          <button className="voice" aria-label="Read aloud" onClick={readOrder}><Volume2/></button>
+          <button className="voice" disabled={!canRead}
+            aria-label={canRead ? 'Read aloud' : 'Read aloud used'}
+            title={canRead ? 'Read aloud' : 'Already read aloud once'}
+            onClick={readOrder}>{canRead ? <Volume2/> : <VolumeX/>}</button>
         </div>
       </div>
       {game.pin !== null && <button className="pin" aria-label="Change sticker" onClick={() => show('stickers')}><Art name={'sticker'+game.pin}/></button>}
     </section>
     <section className="table">
       <div className="playarea" inert={solved}>
-        <Counter key={runId(game) + '-' + index} order={order} items={items} change={change} matching={matching} solved={solved}/>
+        <Counter key={runId(game) + '-' + index} order={order} items={items} change={change} matching={matching} solved={solved} visualHint={story.level >= 2 && hintStep >= 1} storyLevel={story.level}/>
       </div>
       <footer>
         {solved ? <>
@@ -218,7 +241,7 @@ export default function App() {
           <button className="green" onClick={next}>{(index + 1) % roundSize === 0 ? index + 1 >= goal ? 'Get sticker' : 'Continue' : 'Next order'}<ArrowRight/></button>
         </> : <>
           <div className="tools">
-            <button className="soft" onClick={() => help(matching ? order.equation.clue : hint(order, items), true)} aria-label="Hint"><Lightbulb/><span>Hint</span></button>
+            <button className="soft" onClick={requestHint} aria-label={story.level >= 2 && hintStep === 0 ? 'Visual hint' : 'Hint'}><Lightbulb/><span>{story.level >= 2 && hintStep === 1 ? 'More hint' : 'Hint'}</span></button>
             <button className="soft" onClick={() => change(undo.at(-1), true)} disabled={!undo.length} aria-label="Undo"><RotateCcw/><span>Undo</span></button>
           </div>
           <div className={'instruction' + (feedback ? ' feedback' : '')} role="status">
@@ -228,7 +251,7 @@ export default function App() {
               : order.action)}
           </div>
           <button className="green" onClick={serve}><Check/>{matching ? 'Check' :
-            ({spell:'Check', read:'Check', lineup:'Check', deal:'Buy', shop:'Buy', mix:'Mix', timer:'Cook'})[order.skill] ?? 'Serve'}</button>
+            ({spell:'Check', read:'Check', lineup:'Check', deal:'Buy', shop:'Buy', mix:'Mix', timer:'Cook', balance:'Weigh', fraction:'Serve', array:'Bake', chart:'Check', hop:'Ride'})[order.skill] ?? 'Serve'}</button>
         </>}
       </footer>
     </section>
