@@ -1,7 +1,7 @@
 import Memory from './Memory.jsx'
 import { TestResults, TestSummary } from './Test.jsx'
 import { adventure, chapters } from './adventure.js'
-import { currentTest, resultTone, score, startTest, testsForDay } from './exam.js'
+import { currentTest, resultTone, score, startTest, testKey, testsForDay } from './exam.js'
 import { useRef, useEffect, useState } from 'react'
 import { ArrowRight, Check, X, LockKeyhole, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { Art, Cookbook } from './Cooking.jsx'
@@ -43,14 +43,17 @@ function Story({game, map = false, redoLevel}) {
   </section>
 }
 
-function Progress({game, setMode, start, clearProgress, redoLevel}) {
-  const [reviewKey, setReviewKey] = useState(null)
+function Progress({game, setMode, start, clearProgress, redoLevel, retryQuestion, reviewKey, setReviewKey}) {
   const [confirmClear, setConfirmClear] = useState(false)
   const confirmBox = useRef(null)
+  const reviewBox = useRef(null)
   const {results, day} = game
   useEffect(() => {
     if (confirmClear) confirmBox.current?.scrollIntoView({block:'nearest'})
   }, [confirmClear])
+  useEffect(() => {
+    if (reviewKey && game.tests?.[reviewKey]) reviewBox.current?.scrollIntoView({block:'nearest'})
+  }, [reviewKey])
   const dates = [...new Set([day, ...results.map(r => r.day)])].sort().reverse()
   const count = runResults(game).length
   const goal = dailyTotal(game)
@@ -75,7 +78,7 @@ function Progress({game, setMode, start, clearProgress, redoLevel}) {
   }
   return <>
     <h2>Progress</h2>
-    {count >= goal && <TestSummary game={game} start={start}/>}
+    <TestSummary game={game} start={start} onRetry={i => retryQuestion(testKey(game), i)}/>
     <Story game={game} map redoLevel={redoLevel}/>
     {showExtended && <div className="milestones" aria-label={completedDays + ' market days completed'}>
       <span>Market days: <strong>{completedDays}</strong></span>
@@ -95,9 +98,8 @@ function Progress({game, setMode, start, clearProgress, redoLevel}) {
         </div>)}
     </div>
     {count < goal && <p className="fine">{story.replay
-      ? 'Finish all 3 sets of 5 orders to unlock the 6-question test. Your story progress stays saved.'
-      : `Finish today’s picnic to unlock tomorrow’s story level. After chapter ${chapters.length}, the story starts again.`}</p>}
-    {count < goal && <TestSummary game={game} start={start}/>}
+      ? 'Finish all 3 sets of 5 orders for a sticker, or take the 6-question test above anytime. Your story progress stays saved.'
+      : `Finish today’s picnic to unlock tomorrow’s story level, or take the 6-question test above anytime. After chapter ${chapters.length}, the story starts again.`}</p>}
     <p className="fine">Star Mail · {game.market.today} of 3 delivered today. Bonus puzzles earn stars separately from order scores.</p>
     <h3>Difficulty</h3>
     <div className="modes">
@@ -147,7 +149,9 @@ function Progress({game, setMode, start, clearProgress, redoLevel}) {
           )}</div> : '—'}</td></tr>
       })}</tbody>
     </table>
-    {game.tests?.[reviewKey] && <TestResults key={reviewKey} test={game.tests[reviewKey]}/>}
+    {game.tests?.[reviewKey] && <div ref={reviewBox}>
+      <TestResults key={reviewKey} test={game.tests[reviewKey]} onRetry={i => retryQuestion(reviewKey, i)}/>
+    </div>}
     <p className="fine">Picnic scores count first tries without hints. Test scores count locked answers only. Progress stays in this browser.</p>
     {confirmClear ? <div ref={confirmBox} className="resetConfirm" role="alertdialog" aria-label="Confirm clearing progress">
       <p>Erase all orders, test results, story progress, and rewards in this browser? You’ll start again at Level 1.</p>
@@ -175,7 +179,7 @@ function Album({game, earned, pin}) {
   </>
 }
 
-export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick, clearProgress, redoLevel}) {
+export default function Panels({game, setGame, panel, close, show, pin, next, listen, setMode, pick, clearProgress, redoLevel, retryQuestion, reviewKey, setReviewKey}) {
   const dialog = useRef(null)
   const {step, index, day, results} = game
   const goal = dailyTotal(game)
@@ -210,7 +214,7 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
     <div className="sheet" id="panel">
       {panel && <button className="close" aria-label="Close" onClick={close}><X/></button>}
       {mode === 'decorate' && <Market game={game} setGame={setGame}/>}
-      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start} clearProgress={clearProgress} redoLevel={redoLevel}/>}
+      {mode === 'progress' && <Progress game={game} setMode={setMode} start={start} clearProgress={clearProgress} redoLevel={redoLevel} retryQuestion={retryQuestion} reviewKey={reviewKey} setReviewKey={setReviewKey}/>}
       {mode === 'book' && <Cookbook game={game} pick={index < roundSize ? pick : null}/>}
       {mode === 'stickers' && <Album game={game} earned={earned} pin={pin}/>}
       {mode === 'memory' && <Memory game={game} level={adventure(game).level} finish={() => setGame({...game, rested:true})}/>}
@@ -238,7 +242,7 @@ export default function Panels({game, setGame, panel, close, show, pin, next, li
         {newTrophy && <p className="unlock trophyUnlock"><Art name={newTrophy.art}/>Golden Market Prize unlocked: {newTrophy.name}!</p>}
         {newDish && <p className="unlock"><Art name={newDish.id}/>New recipe unlocked! {newDish.name}</p>}
         <p className="score"><Check/> All 5 served · {lastRound.filter(r => r.clean).length} on your first try without hints</p>
-        {!doneTest && <TestSummary game={game} start={start}/>}
+        {!doneTest && <TestSummary game={game} start={start} onRetry={i => retryQuestion(testKey(game), i)}/>}
         <button className="soft" onClick={() => show('progress')}>{doneTest ? 'Test results & progress' : 'See progress'}</button>
         <button className="soft" onClick={() => show('stickers')}>Sticker book <ArrowRight/></button>
         <button className="shopLink" onClick={() => show('decorate')}>Decorate <Stars count={wallet(game).available}/></button>

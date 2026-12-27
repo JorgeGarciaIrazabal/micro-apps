@@ -1,5 +1,5 @@
 import { adventure, chapters, progressLevel } from '../src/adventure.js'
-import { canReadExam, currentTest, examSize, markExamRead, readyToLock, resultTone, score, startTest, submitTest, testReady, testsForDay } from '../src/exam.js'
+import { canReadExam, canReadRetry, closeRetry, currentTest, examSize, fixedCount, markExamRead, markRetryRead, nextMissedIndex, readyToLock, resultTone, score, solveRetry, startRetry, startTest, submitTest, testKey, testReady, testsForDay } from '../src/exam.js'
 import { recipes, unlocked } from '../src/recipes.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -298,13 +298,14 @@ test('all six recipe trips are affordable, survive a reload and unlock the next 
   }
 })
 
-test('daily test unlocks after the picnic and locks every answer across pauses and reloads', () => {
+test('daily test can start anytime and locks every answer across pauses and reloads', () => {
   const day = localDay()
   let game = newDay(null, day)
-  assert.equal(startTest(game), game)
-  game = finishDaily(game, total - 1)
-  assert.equal(startTest(game), game)
-  game = advance(finishOrder(game))
+  assert.equal(testReady(game), true)
+  const early = startTest(game)
+  assert.equal(early.testing, true)
+  assert.equal(early.exam.orders.length, examSize)
+  game = finishDaily(game)
   const before = JSON.parse(JSON.stringify(game.results))
   game = startTest(game)
   assert.equal(game.exam.orders.length, examSize)
@@ -314,6 +315,7 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   assert.equal(game.exam.answers[0].correct, false)
   assert.equal(game.exam.answers[0].review.question, game.exam.orders[0].prompt)
   assert.ok(game.exam.answers[0].review.lesson)
+  assert.deepEqual(game.exam.answers[0].order, game.exam.orders[0])
   assert.equal(submitTest(game, 0), game)
   const paused = JSON.parse(JSON.stringify({...game, testing:false, mode:'Expert'}))
   assert.equal(submitTest(paused, 1), paused)
@@ -331,7 +333,8 @@ test('daily test unlocks after the picnic and locks every answer across pauses a
   assert.equal(submitTest(game,4), game)
   const tomorrow = newDay(game, '2099-01-01')
   assert.deepEqual(tomorrow.tests, game.tests)
-  assert.equal(startTest(tomorrow), tomorrow)
+  assert.equal(testReady(tomorrow), true)
+  assert.equal(startTest(tomorrow).exam.orders.length, examSize)
 })
 
 test('each test uses six practiced skills and levels even after a difficulty change, and accepts complete answers', () => {
@@ -515,17 +518,16 @@ test('redoing Level 1 after finishing Day 1 preserves all progress and repeats 3
   assert.deepEqual(redo.market, game.market)
   assert.equal(redo.results.length, total)
   assert.equal(runResults(redo).length, 0)
-  assert.equal(testReady(redo), false)
+  assert.equal(testReady(redo), true)
   assert.equal(currentTest(redo), null)
-  assert.equal(startTest(redo), redo)
   assert.equal(adventure(redo).level, 1)
   assert.notEqual(redo.order.prompt, firstPrompt)
 
-  // Complete 14 orders: test still locked until all 15 are finished.
+  // Complete 14 orders: reward still waits for all 15 orders of this run.
   redo = finishDaily(redo, total - 1)
   assert.equal(runResults(redo).length, total - 1)
-  assert.equal(testReady(redo), false)
-  assert.equal(startTest(redo), redo)
+  assert.equal(redo.step, 'play')
+  assert.equal(testReady(redo), true)
 
   // Complete 15th order -> reward + unlocked fresh 6-question test.
   redo = advance(finishOrder(redo))
@@ -572,13 +574,13 @@ test('redoing Level 1 mid-run keeps completed stars, clears paused test, and sti
   assert.equal(runResults(redo).length, 0)
   assert.equal(redo.exam, undefined)
   assert.equal(redo.rested, undefined)
-  assert.equal(testReady(redo), false)
+  assert.equal(testReady(redo), true)
 
-  // Even after 11 orders (total 15 for the day), this run needs all 15 of its own orders.
+  // Even after 11 orders (total 15 for the day), this run needs all 15 of its own orders for the reward.
   redo = finishDaily(redo, 11)
   assert.equal(redo.results.length, 15)
   assert.equal(runResults(redo).length, 11)
-  assert.equal(testReady(redo), false)
+  assert.equal(redo.step, 'play')
 
   redo = finishDaily(redo, 4)
   assert.equal(redo.step, 'reward')
@@ -751,4 +753,176 @@ test('exam questions allow one read-aloud per non-spelling question, never on re
     game = submitTest({ ...game, exam: { ...game.exam, items: solve(order) } }, i, day)
   }
   assert.ok(sawNonSpell && sawSpell && sawRead)
+})
+
+function wrongItemsFor(o) {
+  switch (o.skill) {
+    case 'balance': return copies(o.target + 1, o.unit)
+    case 'fraction': return o.target === 1 ? [0, 1] : [0]
+    case 'array': return ['0-0']
+    case 'chart': return [o.choices.find(c => c !== o.answer)]
+    case 'hop': return o.target.map(v => v + 1)
+    case 'pay': return [1]
+    case 'read': return [o.choices.find(c => c !== o.answer)]
+    case 'deal': return [o.offers.findIndex((_, i) => i !== o.answer)]
+    case 'lineup': return o.target.slice().reverse()
+    case 'pattern': return o.target.map(f => (f === 'apple' ? 'pear' : 'apple'))
+    case 'spell': return solve(o).slice().reverse()
+    case 'share': return copies(o.target - (o.reserve ?? 0), 0)
+    default: return ['apple']
+  }
+}
+
+test('test can be taken without going through the 3 rounds at 0 orders, mid-run, and on Level 1 redo', () => {
+  // 0 orders across Levels 1-5 and all three difficulty modes.
+  for (const lvl of [1, 2, 3, 4, 5]) {
+    const prevResults = Array.from({ length: lvl - 1 }, (_, i) => ({
+      day: localDay(new Date(2026, 0, i + 1)),
+      skill: 'share',
+      reward: true,
+      clean: true,
+    }))
+    for (const mode of ['Practice', 'Stretch', 'Expert']) {
+      const day = `2026-08-0${lvl}`
+      let game = newDay({ results: prevResults, mode, tests: {} }, day)
+      assert.equal(runResults(game).length, 0)
+      assert.equal(testReady(game), true)
+      game = startTest(game)
+      assert.equal(game.testing, true)
+      assert.equal(game.exam.orders.length, examSize)
+      assert.equal(new Set(game.exam.orders.map(o => o.skill)).size, examSize)
+      for (let i = 0; i < examSize; i++) {
+        const o = game.exam.orders[i]
+        assert.equal(readyToLock(o, o.initial), false)
+        const sol = solve(o)
+        assert.equal(check(o, sol), '', o.prompt)
+        assert.equal(readyToLock(o, sol), true)
+        game = submitTest({ ...game, exam: { ...game.exam, items: sol } }, i, day)
+      }
+      assert.equal(game.testing, false)
+      assert.equal(game.index, 0)
+      assert.equal(runResults(game).length, 0)
+      assert.equal(score(currentTest(game).answers), examSize)
+    }
+  }
+
+  // Mid-run (4 orders done): practiced levels are kept, remaining slots filled, and the 3 rounds can still finish cleanly.
+  const midDay = '2026-08-15'
+  let mid = finishDaily(newDay(null, midDay), 4)
+  assert.equal(runResults(mid).length, 4)
+  mid = finishExam(mid, midDay)
+  assert.equal(score(currentTest(mid).answers), examSize)
+  assert.equal(runResults(mid).length, 4)
+  mid = finishDaily(mid, total - 4)
+  assert.equal(mid.step, 'reward')
+  assert.equal(runResults(mid).length, total)
+
+  // Level 1 redo at 0 orders on Day 2+: starts a Level 1 test immediately with no extra skills.
+  const day2 = newDay(finishDaily(newDay(null, '2026-08-20')), '2026-08-21')
+  let redo = replayLevel(day2, 1)
+  assert.equal(runResults(redo).length, 0)
+  redo = startTest(redo)
+  assert.equal(redo.exam.level, 1)
+  assert.equal(redo.exam.orders.length, examSize)
+  assert.ok(redo.exam.orders.every(o => Object.hasOwn(skills, o.skill)))
+})
+
+test('wrong test questions can be redone with guided practice while keeping original score and marking Fixed', () => {
+  const day = '2026-08-25'
+  let game = startTest(newDay(null, day))
+  const missedIndices = [0, 3]
+  for (let i = 0; i < examSize; i++) {
+    const order = game.exam.orders[i]
+    const items = missedIndices.includes(i) ? wrongItemsFor(order) : solve(order)
+    game = submitTest({ ...game, exam: { ...game.exam, items } }, i, day)
+  }
+
+  const key = testKey(game)
+  const saved = currentTest(game)
+  assert.equal(score(saved.answers), examSize - 2)
+  assert.equal(fixedCount(saved.answers), 0)
+  assert.equal(resultTone(saved.answers), 'neutral')
+  for (let i = 0; i < examSize; i++) {
+    if (missedIndices.includes(i)) {
+      assert.equal(saved.answers[i].correct, false)
+      assert.ok(saved.answers[i].order)
+      assert.ok(saved.answers[i].review?.lesson)
+    } else {
+      assert.equal(saved.answers[i].correct, true)
+      assert.equal(saved.answers[i].order, undefined)
+    }
+  }
+
+  // Invalid / correct / legacy (no order) retries are ignored.
+  assert.equal(startRetry(game, key, 1), game)
+  assert.equal(startRetry(game, key, 99), game)
+  const legacy = {
+    ...game,
+    tests: {
+      ...game.tests,
+      '2026-08-01': { mode: 'Stretch', answers: [{ skill: 'pay', level: 5, correct: false, review: { question: 'Old' } }] },
+    },
+  }
+  assert.equal(startRetry(legacy, '2026-08-01', 0), legacy)
+
+  // Start retry on the first missed question.
+  assert.equal(nextMissedIndex(saved), 0)
+  game = startRetry(game, key, 0)
+  assert.equal(game.retry.key, key)
+  assert.equal(game.retry.index, 0)
+  assert.deepEqual(game.retry.items, saved.answers[0].order.initial)
+  assert.equal(game.retry.solved, false)
+  assert.equal(game.retry.heard, false)
+
+  // Read-aloud limit on retry matches order rules (0 on read, unlimited on spell, 1 on others).
+  const retryOrder = game.retry.order
+  if (retryOrder.skill === 'read') {
+    assert.equal(canReadRetry(game), false)
+    assert.equal(markRetryRead(game), game)
+  } else if (retryOrder.skill === 'spell') {
+    assert.equal(canReadRetry(game), true)
+    assert.equal(markRetryRead(game), game)
+    assert.equal(canReadRetry(game), true)
+  } else {
+    assert.equal(canReadRetry(game), true)
+    game = markRetryRead(game)
+    assert.equal(canReadRetry(game), false)
+  }
+
+  // Wrong attempt does not solve the retry.
+  const wrongAttempt = { ...game, retry: { ...game.retry, items: wrongItemsFor(retryOrder) } }
+  assert.equal(solveRetry(wrongAttempt), wrongAttempt)
+
+  // Solving marks fixed: true while keeping correct: false and original score/tone intact.
+  game = solveRetry({ ...game, retry: { ...game.retry, items: solve(retryOrder) } })
+  assert.equal(game.retry.solved, true)
+  assert.equal(game.retry.heard, false)
+  assert.equal(canReadRetry(game), true)
+  const afterFirstFix = currentTest(game)
+  assert.equal(afterFirstFix.answers[0].correct, false)
+  assert.equal(afterFirstFix.answers[0].fixed, true)
+  assert.equal(score(afterFirstFix.answers), examSize - 2)
+  assert.equal(resultTone(afterFirstFix.answers), 'neutral')
+  assert.equal(fixedCount(afterFirstFix.answers), 1)
+  assert.equal(nextMissedIndex(afterFirstFix, 0), 3)
+
+  // Closing retry clears game.retry and fixed persists across JSON reload.
+  game = JSON.parse(JSON.stringify(closeRetry(game)))
+  assert.equal(game.retry, null)
+  assert.equal(currentTest(game).answers[0].fixed, true)
+
+  // Next day: redoing the remaining missed question on yesterday's test works and clears on newDay/replayLevel/resetProgress.
+  let nextDayGame = newDay(game, '2026-08-26')
+  assert.equal(nextDayGame.retry, undefined)
+  nextDayGame = startRetry(nextDayGame, day, 3)
+  assert.equal(nextDayGame.retry.key, day)
+  assert.equal(replayLevel(nextDayGame, 1).retry, undefined)
+  assert.equal(resetProgress(nextDayGame, '2026-08-26').retry, undefined)
+
+  const secondOrder = nextDayGame.retry.order
+  nextDayGame = solveRetry({ ...nextDayGame, retry: { ...nextDayGame.retry, items: solve(secondOrder) } })
+  assert.equal(fixedCount(nextDayGame.tests[day].answers), 2)
+  assert.equal(score(nextDayGame.tests[day].answers), examSize - 2)
+  assert.equal(nextMissedIndex(nextDayGame.tests[day]), -1)
+  assert.equal(currentTest(nextDayGame), null)
 })

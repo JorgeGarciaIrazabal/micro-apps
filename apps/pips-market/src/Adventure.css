@@ -55,9 +55,44 @@
 .testTitle img { height:2em }
 .testTitle strong { color:white; background:#246b62; padding:.2em .6em; border-radius:1em }
 .testSummary .green { margin:.7em auto .4em }
-.testResult { font-size:.88em; justify-content:start; padding:.26em 0 }
-.testResult small { margin-left:auto }
+.testList { display:flex; flex-direction:column; gap:.45em; margin-top:.65em; text-align:left }
+.testCard { background:#fffcf5cc; border-radius:.8em; padding:.48em .7em; color:#503326 }
+.testCard.missed { background:#fffaf1; border:1.5px solid #e7b5a6 }
+.testCard.fixed { background:#f2fbf4; border:1.5px solid #9bd1ae }
+.testResult { font-size:.88em; justify-content:flex-start; padding:0; gap:.45em }
+.testResult .qNum { font-size:.78em; font-weight:700; color:#7a5c47; min-width:1.7em }
+.testResult .skillInfo { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; min-width:0 }
+.testResult .skillInfo small { margin-left:0; font-size:.8em; color:#7e624d }
+.testResult .rowActions { margin-left:auto; display:flex; align-items:center; gap:.38em; flex-shrink:0 }
+.testResult .lucide-check { color:#27844d }
 .testResult .lucide-x { color:#bb4927 }
+.redoBtn {
+  display:inline-flex;
+  align-items:center;
+  gap:.3em;
+  padding:.3em .72em;
+  border-radius:2em;
+  background:#246b62;
+  color:#fffdf6;
+  font-size:.86em;
+  font-weight:600;
+  white-space:nowrap;
+  box-shadow:0 2px 0 #174942;
+}
+.redoBtn.subtle { background:#e2f2ea; color:#246b62; box-shadow:none; padding:.24em .58em; font-size:.8em }
+.fixedBadge {
+  display:inline-flex;
+  align-items:center;
+  gap:.2em;
+  padding:.2em .55em;
+  border-radius:2em;
+  background:#d4f3dc;
+  color:#1b6336;
+  font-size:.8em;
+  font-weight:700;
+  white-space:nowrap;
+}
+.fixedBadge svg { width:1em; height:1em }
 .testSummary.result-green, .pastScore.result-green { background:#d9f5da; color:#18562c }
 .testSummary.result-neutral, .pastScore.result-neutral { background:#fff1d6; color:#69471b }
 .testSummary.result-red, .pastScore.result-red { background:#ffe3e0; color:#802921 }
@@ -65,8 +100,9 @@
 .result-neutral .testTitle strong { background:#745021 }
 .result-green .testTitle strong { background:#28733c }
 .pastScore { border-radius:.5em; padding:.2em .4em; text-decoration:underline }
-.mistakeReview { background:#fffaf1; color:#523a28; border-radius:.6em; text-align:left; padding:.5em .7em; margin:.2em 0 .6em; font-size:.9em }
+.mistakeReview { background:transparent; color:#523a28; border-top:1px dashed #d8c2a5; border-radius:0; text-align:left; padding:.42em 0 0; margin:.45em 0 0; font-size:.84em }
 .mistakeReview summary { cursor:pointer; font-weight:600 }
+.mistakeReview p { margin:.28em 0 }
 .resetLink { color:#9c352e; font-size:.86em }
 .resetConfirm {
   margin:.85em auto 0;

@@ -1,5 +1,6 @@
-import { Test } from './Test.jsx'
+import { RetryTest, Test } from './Test.jsx'
 import { adventure } from './adventure.js'
+import { closeRetry, startRetry, testKey } from './exam.js'
 import { prepareVoice, speak, spokenPrompt, stopReading } from './voice.js'
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChartNoAxesColumn, Check, Lightbulb, Pointer, RotateCcw, Volume2, VolumeX } from 'lucide-react'
@@ -57,6 +58,7 @@ function requestFor(game) {
 export default function App() {
   const [game, setGame] = useState(loadGame)
   const [panel, setPanel] = useState(null)
+  const [reviewKey, setReviewKey] = useState(null)
   const [feedback, setFeedback] = useState('')
   const [warning, setWarning] = useState('')
   const [hintStep, setHintStep] = useState(0)
@@ -77,10 +79,10 @@ export default function App() {
   }, [order, matching, step])
 
   useEffect(() => {
-    if (!sound || game.testing || panel) return
+    if (!sound || game.testing || game.retry || panel) return
     if (step === 'play' && canReadOrder(game)) prepareVoice(requestFor(game))
     return () => prepareVoice(null)
-  }, [sound, game.testing, panel, step, order, matching, game.heard])
+  }, [sound, game.testing, game.retry, panel, step, order, matching, game.heard])
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(game)) }
@@ -92,6 +94,7 @@ export default function App() {
         stopReading()
         setGame(prev => newDay(prev))
         setPanel(null)
+        setReviewKey(null)
         setFeedback('')
       }
     }
@@ -146,13 +149,28 @@ export default function App() {
   function clearProgress() {
     try { localStorage.removeItem(storageKey) } catch { /* Storage may be unavailable in private windows. */ }
     show(null)
+    setReviewKey(null)
     setFeedback('')
     setGame(prev => resetProgress(prev))
   }
   function redoLevel(level = 1) {
     show(null)
+    setReviewKey(null)
     setFeedback('')
     setGame(prev => replayLevel(prev, level))
+  }
+  function retryQuestion(key, questionIndex) {
+    stopReading()
+    setPanel(null)
+    setFeedback('')
+    setGame(prev => startRetry(prev, key, questionIndex))
+  }
+  function backToResults() {
+    const key = game.retry?.key
+    stopReading()
+    setGame(prev => closeRetry(prev))
+    setReviewKey(key && key !== testKey(game) ? key : null)
+    setPanel('progress')
   }
   function change(updated, revert = false) {
     if (step !== 'play') return
@@ -203,6 +221,7 @@ export default function App() {
   }
 
   if (game.testing) return <Test {...{game, setGame, show, say, warning}}/>
+  if (game.retry) return <RetryTest {...{game, setGame, say, warning, onBack: backToResults}}/>
 
   return <main className={solved ? 'success' : ''}>
     <Header game={game} show={show} toggleSound={toggleSound}/>
@@ -260,6 +279,7 @@ export default function App() {
     </div>}
     {(panel || step === 'break' || step === 'reward') &&
       <Panels game={game} setGame={setGame} panel={panel} close={() => show(null)} show={show} next={next} listen={listen} clearProgress={clearProgress} redoLevel={redoLevel}
+        retryQuestion={retryQuestion} reviewKey={reviewKey} setReviewKey={setReviewKey}
         setMode={mode => setGame(changeMode(game, mode))}
         pick={recipe => setGame({...game, trip:{...game.trip, recipe}})}
         pin={i => setGame({...game, pin: game.pin === i ? null : i})}/>}
