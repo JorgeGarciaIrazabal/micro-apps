@@ -1,59 +1,62 @@
-# House Designer
+# House Studio (`apps/house-designer`)
 
-A floor-plan editor with a live 3D preview. Draw walls, place doors/windows and
-furniture in 2D (SVG), then orbit the extruded house in 3D (Three.js). Projects
-autosave to localStorage and round-trip as `.house.json` files.
+Interactive 2D floor-plan editor and real-time Three.js 3D architectural viewer built with React 19, Vite 8, and Three.js.
 
-## Run
+## Features
+
+- **Unified 2D + 3D Architectural Model**: Draw walls, rectangular rooms, doors, windows, and multi-story layouts in 2D SVG and inspect them simultaneously in a real-time 3D WebGL viewport (`2D`, `Split`, and `3D` view modes).
+- **Dynamic Room & Area Engine**: Planar half-edge cycle detection automatically computes enclosed rooms, interior courtyards/stairwell voids, areas, and perimeters as walls move.
+- **Starter Templates**: Includes *Modern Courtyard Villa*, *Cozy City Studio*, *Two-Story Family Home*, and *Blank Canvas*.
+- **Catalog & Finishes**: 28 furniture and architectural fixtures across 6 categories, plus 8 floor materials, stairwell void slabs, and customizable wall interior/exterior colors.
+- **Local Persistence & Exports**: Auto-saves to `localStorage`, imports/exports portable `.floorplan.json` files, and exports standalone 2D SVG and PNG drawings.
+
+## `.floorplan.json` Format (`house-studio-plan` v1)
+
+```json
+{
+  "format": "house-studio-plan",
+  "version": 1,
+  "id": "plan-...",
+  "name": "Modern Courtyard Villa",
+  "updatedAt": "2027-01-01T00:00:00.000Z",
+  "settings": {
+    "unit": "m",
+    "gridSize": 0.25,
+    "snapToGrid": true,
+    "snapToGeometry": true,
+    "showDimensions": true,
+    "showRoomLabels": true,
+    "showGrid": true,
+    "wallHeight": 2.8,
+    "wallThickness": 0.18,
+    "activeFloorId": "floor-ground"
+  },
+  "floors": [
+    {
+      "id": "floor-ground",
+      "name": "Ground Floor",
+      "elevation": 0,
+      "height": 2.8,
+      "slabThickness": 0.2,
+      "walls": [],
+      "rooms": [],
+      "openings": [],
+      "furniture": []
+    }
+  ]
+}
+```
+
+## Development
 
 ```bash
-npm install
-npm run dev      # dev server
-npm run build    # production build (deployed under /micro-apps/house-designer/)
+npm ci
+npm run dev
+npm run build
 ```
 
-## Code map
-
-```
-src/
-  App.jsx                  app shell: view/tool/selection state, import/export
-  hooks/
-    useProjectHistory.js   project state + undo/redo (single commit() entry point)
-    usePanZoom.js          2D pan/zoom + world<->screen mapping
-    useWallDraft.js        wall-chain drawing state + snapping
-  lib/
-    project.js             data model, normalize/serialize, file helpers
-    mutations.js           ALL project mutations (pure, clone-first)
-    geometry.js            shared math (also used by 3D + hit tests)
-    hitTest.js             floor-level hit queries for the 2D editor
-    rooms.js               room loop detection + real floor areas
-    textures.js            procedural canvas textures for 3D materials
-    furniture/registry.js  furniture catalog: one record per type -> 2D symbol + 3D model
-  components/
-    Editor2D.jsx           pointer/tool dispatch + SVG composition
-    editor2d/*             render layers (grid, rooms, furniture, labels, handles)
-    Editor3D.jsx           Three.js scene (shadows, materials, camera framing)
-    FurnitureGraphic.jsx   top-down plan symbols (switch on registry `symbol`)
-    lib/furniture3d.js     3D builders (switch on registry `model`)
-```
-
-## File format
-
-The `.house.json` project format (settings, floors, walls, furniture, openings)
-is specified in `.claude/skills/house-design/SKILL.md` at the repo root, which
-also ships a validator:
+Run core unit tests with Node 22+:
 
 ```bash
-node ../../.claude/skills/house-design/validate.mjs my-plan.house.json
+node --test tests/unit/*.test.mjs
 ```
-
-## Shortcuts
-
-Press `?` in the app for the full list (draw/edit/nudge/undo/redo/duplicate,
-Space-drag pan, scroll zoom).
-
-## Adding a furniture type
-
-Add one record to `src/lib/furniture/registry.js`, choosing an existing
-`symbol` (2D) and `model` (3D) — or add a new case to `FurnitureGraphic.jsx` /
-`furniture3d.js` first if the piece needs its own look.
